@@ -15,3 +15,7 @@ A private volleyball court, just for Leo.
 | 香檳杯氣泡 | [jonsept](https://freesound.org/people/jonsept/sounds/579105/) |
 | 香檳軟木塞 | [KenRT](https://freesound.org/people/KenRT/sounds/392624/) |
 | 香檳倒入杯中 | [13F_Panska_Tlolkova_Matilda](https://freesound.org/people/13F_Panska_Tlolkova_Matilda/sounds/378333/) |
+| 雨聲 | [soundrecorder7](https://freesound.org/people/soundrecorder7/sounds/167034/) |
+| 遠雷 | [sarson](https://freesound.org/people/sarson/sounds/195522/) |
+
+點擊彩虹時的短音為合成音效。

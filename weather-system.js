@@ -25,6 +25,84 @@ const weatherWhite = new T3.Color(0xffffff);
 const weatherCloudGray = new T3.Color(0xa6b3c7);
 const WEATHER_TAP_WINDOW_MS = 3000;
 
+// 雨勢共用同一段環境錄音，隨畫面雨量調整亮度及音量。
+let rainLoop = null;
+let rainLoading = false;
+let rainRetryAfter = 0;
+let thunderIn = -1;
+let thunderController = null;
+
+function stopRainLoop() {
+  if (!rainLoop) return;
+  rainLoop.source.stop();
+  rainLoop.source.disconnect();
+  rainLoop.filter.disconnect();
+  rainLoop.gain.disconnect();
+  rainLoop = null;
+}
+
+function cancelThunder() {
+  thunderIn = -1;
+  thunderController?.abort();
+  thunderController = null;
+}
+
+function canHearRain() {
+  return weather.strength > .015 && !bday.active && !document.hidden &&
+    getSfxVolumeLevel() > 0 && itemOutput && impactAudioCtx.state === 'running';
+}
+
+async function startRainLoop() {
+  rainLoading = true;
+  try {
+    const buffer = await loadItemSound('weather-rain');
+    if (!buffer) {
+      rainRetryAfter = performance.now() + 5000;
+      return;
+    }
+    if (!canHearRain()) return;
+    const source = impactAudioCtx.createBufferSource();
+    const filter = impactAudioCtx.createBiquadFilter();
+    const gain = impactAudioCtx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    filter.type = 'lowpass';
+    filter.Q.value = .65;
+    gain.gain.value = 0;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(itemOutput);
+    rainLoop = { source, filter, gain, strength: -1 };
+    source.start();
+  } finally {
+    rainLoading = false;
+  }
+}
+
+function updateRainAudio() {
+  if (!canHearRain()) {
+    stopRainLoop();
+    return;
+  }
+  if (!rainLoop) {
+    if (!rainLoading && performance.now() >= rainRetryAfter) startRainLoop();
+    return;
+  }
+  const strength = weather.strength;
+  if (Math.abs(strength - rainLoop.strength) < .003) return;
+  rainLoop.strength = strength;
+  const now = impactAudioCtx.currentTime;
+  rainLoop.gain.gain.setTargetAtTime(.35 * strength, now, .08);
+  rainLoop.filter.frequency.setTargetAtTime(1400 + 6600 * strength * strength, now, .12);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopRainLoop();
+    cancelThunder();
+  }
+});
+
 // ===== 雨滴 =====
 
 // 近處維持原有雨絲密度，遠處用較稀的雨幕延伸到海面與山腳。
@@ -186,6 +264,7 @@ rainbowHit.userData.act = () => {
     bday.active
   ) return;
 
+  playItemSound('rainbow-touch');
   weather.rainbowPulse = 1;
 
   weather.rainbowTime = Math.max(
@@ -308,6 +387,7 @@ if (count === 1) return;
 window.worldTestWeather = kind => {
 
   if (!VB_IS_DEV) return false;
+  if (['light', 'medium', 'storm'].includes(kind)) prepareItemAudio();
 
   if (kind === 'rainbow') {
 
@@ -356,6 +436,8 @@ function weatherStep(dt) {
 
   // 生日演出期間暫停天氣
   if (bday.active) {
+    stopRainLoop();
+    cancelThunder();
 
     weatherRain.visible = false;
     weatherRainbow.visible = false;
@@ -436,6 +518,7 @@ if (weather.kind !== 'none') {
 
   weatherRain.visible =
     weather.strength > .015;
+  updateRainAudio();
 
   weatherRain.material.opacity =
   rainLook.opacity * weather.strength;
@@ -541,7 +624,19 @@ if (weather.kind !== 'none') {
     if (weather.lightningIn <= 0) {
 
       weather.lightning = 1;
+      if (canHearRain()) thunderIn = rnd(.75, 1.3);
       weather.lightningIn = rnd(5, 9);
+    }
+  }
+
+  if (weather.kind !== 'storm' || document.hidden || !getSfxVolumeLevel()) {
+    cancelThunder();
+  } else if (thunderIn >= 0) {
+    thunderIn -= dt;
+    if (thunderIn <= 0) {
+      cancelThunder();
+      thunderController = new AbortController();
+      playItemSound('weather-thunder', thunderController.signal);
     }
   }
 
