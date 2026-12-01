@@ -253,6 +253,7 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   line-height: 1.5;
   text-shadow: 0 1px 3px #172940;
 }
+.nightMusicCredit summary { cursor: pointer; }
 .nightMusicCredit a { color: inherit; }
 
 /* 兩條滑桿並排 */
@@ -473,10 +474,11 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   </div>
 
 </div>
-<p class="nightMusicCredit">夜曲《Moonlight》<br>
+<details class="nightMusicCredit"><summary>音樂來源</summary>
+  《Moonlight》<br>
   <a href="https://www.scottbuckley.com.au/library/moonlight/" target="_blank" rel="noopener">Scott Buckley</a> ·
-  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
-</p>
+  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>遊戲版已轉為單聲道。
+</details>
 </div>
   
 <!-- 生日彩蛋：短暫暗場 -->
@@ -4355,7 +4357,7 @@ async function loadNightMusic() {
     if (!response.ok) throw new Error('Moonlight ' + response.status);
     nightBuffer = await musicCtx.decodeAudioData(await response.arrayBuffer());
   } catch {
-    nightRetryAfter = performance.now() + 60000;
+    nightRetryAfter = performance.now() + 5000;
   } finally {
     nightLoading = false;
   }
@@ -4378,7 +4380,8 @@ function pauseNightAfterFade() {
 
 function updateNightMix() {
   const amount = nightMusicAmount();
-  if (amount > 0 && !nightBuffer && !nightLoading && performance.now() >= nightRetryAfter) {
+  const approachingNight = (Tm % 24) >= 16.5;
+  if ((amount > 0 || approachingNight) && !nightBuffer && !nightLoading && performance.now() >= nightRetryAfter) {
     loadNightMusic();
   }
   const now = musicCtx.currentTime;
@@ -4394,7 +4397,7 @@ function updateNightMix() {
   const mix = nightSource ? amount : 0;
   if (mix !== nightMix) {
     dayBus.gain.setTargetAtTime(1 - mix, now, 1.4);
-    nightBus.gain.setTargetAtTime(0.28 * mix, now, 1.4);
+    nightBus.gain.setTargetAtTime(0.42 * mix, now, 1.4);
     nightMix = mix;
   }
   if (amount === 0 && nightBus.gain.value < 0.0003) pauseNightMusic(true);
@@ -4759,14 +4762,14 @@ async function startMusic() {
     return;
   }
 
-  if (!musicOn || !AudioContextClass || musicTimer) {
+  if (!musicAudible() || !AudioContextClass) {
     return;
   }
 
   ensureMusicContext();
 
   try {
-    await musicCtx.resume();
+    if (musicCtx.state !== 'running') await musicCtx.resume();
   } catch (e) {
     return;
   }
@@ -5152,6 +5155,7 @@ function showVolumePanel() {
 
 function hideVolumePanel() {
 
+  musicVolumePanel.querySelector('details').open = false;
   musicVolumePanel.classList.remove('open');
 
   musicVolumePanel.setAttribute(
@@ -5164,11 +5168,20 @@ function scheduleVolumeHide() {
 
   clearTimeout(musicHideTimer);
 
+  if (musicVolumePanel.querySelector('details').open) return;
   musicHideTimer = setTimeout(
     hideVolumePanel,
     2500
   );
 }
+
+musicVolumePanel.querySelector('details').addEventListener('toggle', () => {
+  if (musicVolumePanel.classList.contains('open')) scheduleVolumeHide();
+});
+document.addEventListener('pointerdown', e => {
+  if (musicVolumePanel.querySelector('details').open &&
+      !musicVolumePanel.contains(e.target) && !musicButton.contains(e.target)) hideVolumePanel();
+}, true);
 
 // ===== 按住音符 =====
 
@@ -5412,15 +5425,14 @@ sfxVolume.addEventListener('input', () => {
   previewSfx();
 });
 
-// ===== 第一次碰觸球場 =====
-
-cv.addEventListener('pointerdown', () => {
-
-  if (musicAudible()) {
-    startMusic();
-  }
-
-}, { once: true });
+// Safari 的觸控啟用可能要等到放手；切回分頁後也允許再次喚醒。
+function activateCourtMusic() {
+  if (!musicAudible() || bday.active) return;
+  if (!musicTimer || musicCtx?.state !== 'running') startMusic();
+}
+document.addEventListener('click', activateCourtMusic, true);
+document.addEventListener('keydown', activateCourtMusic, true);
+document.addEventListener('pointerup', activateCourtMusic, true);
 
 // 初始化
 setSfxVolume(Number(sfxVolume.value));
