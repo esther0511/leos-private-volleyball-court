@@ -2358,11 +2358,24 @@ window.worldBirthdayCatReaction = () => {
     return o.unlocked && !o.stored && !o.pending;
   }
 
+  function setPourStream(parts, visible) {
+    if (parts.stream.visible === visible) return;
+    parts.stream.visible = visible;
+    if (visible) {
+      parts.pourAudio = new AbortController();
+      playItemSound('champagne-pour', parts.pourAudio.signal);
+    } else {
+      parts.pourAudio?.abort();
+      parts.pourAudio = null;
+    }
+  }
+
   function refreshVisibility() {
     for (const o of list) {
       const yes = active(o);
 
       o.root.visible = yes;
+      if (o.id === 'champagne' && !yes) setPourStream(o.parts, false);
       hitEnable(o, yes && !o.arrival);
     }
 
@@ -2829,7 +2842,7 @@ function resetSelectedPosition() {
       cup.wine.scale.y = 1;
       cup.wine.position.y = .66;
       bottle.pourTime = -1;
-      bottle.stream.visible = false;
+      setPourStream(bottle, false);
       bottle.bottle.position.set(bottle.bx, 0, bottle.bz);
       bottle.bottle.rotation.z = 0;
       bottle.cork.visible = true;
@@ -4944,7 +4957,7 @@ if (
             ease((t - 3.5) / .35) *
             (1 - ease((t - 5) / .35));
 
-          P.stream.visible = hasGlass && flow > .02;
+          setPourStream(P, hasGlass && flow > .02);
 
           if (P.stream.visible) {
 
@@ -5022,7 +5035,7 @@ if (
 
             P.pourTime = -1;
 
-            P.stream.visible = false;
+            setPourStream(P, false);
 
             P.bottle.position.set(
               P.bx, 0, P.bz
