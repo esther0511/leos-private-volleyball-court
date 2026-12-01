@@ -604,7 +604,7 @@ document.head.append(boatHudStyle);
     placeBesideBoat();
   };
   function close() {panel.hidden=true;}
-  function open(which='bag', sound='bag-buckle') {
+  function open(which='bag', sound='bag-zipper') {
     if(which==='boat' && !access.isSailing())return;
     if(which==='bag' && !state.bag)return;
     if(which==='bag') playItemSound(sound);
@@ -654,7 +654,7 @@ document.head.append(boatHudStyle);
   openBackpackTab: (name = 'letters') => {
     if (!state.bag) return false;
 
-    open('bag', name === 'journal' ? 'paper-turn' : 'bag-buckle');
+    open('bag', name === 'journal' ? 'paper-turn' : 'bag-zipper');
 
     tab = [
       'letters',
