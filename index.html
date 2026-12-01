@@ -245,17 +245,6 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   transform: translateY(0);
 }
 
-.nightMusicCredit {
-  margin: 12px 0 0;
-  text-align: center;
-  color: white;
-  font-size: 11px;
-  line-height: 1.5;
-  text-shadow: 0 1px 3px #172940;
-}
-.nightMusicCredit summary { cursor: pointer; }
-.nightMusicCredit a { color: inherit; }
-
 /* 兩條滑桿並排 */
 .volumeColumns {
   display: flex;
@@ -474,11 +463,6 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   </div>
 
 </div>
-<details class="nightMusicCredit"><summary>音樂來源</summary>
-  《Moonlight》<br>
-  <a href="https://www.scottbuckley.com.au/library/moonlight/" target="_blank" rel="noopener">Scott Buckley</a> ·
-  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>遊戲版已轉為單聲道。
-</details>
 </div>
   
 <!-- 生日彩蛋：短暫暗場 -->
@@ -5155,7 +5139,6 @@ function showVolumePanel() {
 
 function hideVolumePanel() {
 
-  musicVolumePanel.querySelector('details').open = false;
   musicVolumePanel.classList.remove('open');
 
   musicVolumePanel.setAttribute(
@@ -5168,20 +5151,11 @@ function scheduleVolumeHide() {
 
   clearTimeout(musicHideTimer);
 
-  if (musicVolumePanel.querySelector('details').open) return;
   musicHideTimer = setTimeout(
     hideVolumePanel,
     2500
   );
 }
-
-musicVolumePanel.querySelector('details').addEventListener('toggle', () => {
-  if (musicVolumePanel.classList.contains('open')) scheduleVolumeHide();
-});
-document.addEventListener('pointerdown', e => {
-  if (musicVolumePanel.querySelector('details').open &&
-      !musicVolumePanel.contains(e.target) && !musicButton.contains(e.target)) hideVolumePanel();
-}, true);
 
 // ===== 按住音符 =====
 
