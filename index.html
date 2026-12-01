@@ -4133,7 +4133,8 @@ let lastImpactTime = 0;
 // 互動物件共用音效音量。首次操作時準備音檔，讓動畫稍後也能在 Safari 發聲。
 const itemSoundLevels = {
   'cat-meow': .62, 'tree-rustle': .30, 'bottle-splash': .52,
-  'bag-zipper': .48, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58
+  'bag-zipper': .48, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58,
+  'champagne-pour': .17
 };
 const itemBuffers = new Map();
 const playingItems = new Map();
@@ -4168,12 +4169,12 @@ for (const event of ['pointerup', 'keydown', 'click']) {
   window.addEventListener(event, prepareItemAudio, { capture: true, passive: true });
 }
 
-async function playItemSound(name) {
+async function playItemSound(name, signal) {
   if (!getSfxVolumeLevel()) return;
   await prepareItemAudio();
   if (!itemOutput) return;
   const buffer = await loadItemSound(name);
-  if (!buffer || !getSfxVolumeLevel() || impactAudioCtx.state !== 'running') return;
+  if (!buffer || signal?.aborted || !getSfxVolumeLevel() || impactAudioCtx.state !== 'running') return;
   const previous = playingItems.get(name);
   if (previous) previous.stop();
   const source = impactAudioCtx.createBufferSource();
@@ -4183,7 +4184,10 @@ async function playItemSound(name) {
   source.connect(gain);
   gain.connect(itemOutput);
   playingItems.set(name, source);
+  const stop = () => source.stop();
+  signal?.addEventListener('abort', stop, { once: true });
   source.onended = () => {
+    signal?.removeEventListener('abort', stop);
     if (playingItems.get(name) === source) playingItems.delete(name);
     source.disconnect();
     gain.disconnect();
