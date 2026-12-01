@@ -373,6 +373,8 @@ for (const id of [
 
   timeButtons.forEach(button => {
     button.addEventListener('click', () => {
+      const game = court();
+      if (isFn(game, 'activateCourtMusic')) game.activateCourtMusic();
       if (!send('time', { hour: Number(button.dataset.hour) })) return;
       timeButtons.forEach(b => b.classList.toggle('active', b === button));
       report(`已切換至「${button.textContent.trim()}」，球場時間繼續前進。`, 'success');
