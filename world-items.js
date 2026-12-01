@@ -1707,6 +1707,7 @@ window.worldTestMachineStrike = kind => {
   }, o => {
     if (organizing) return;
     o.parts.bubbleTime = 0;
+    playItemSound('glass-fizz');
     o.parts.bubbles.visible = true;
   }, { onPicnic: true });
 
@@ -1823,6 +1824,7 @@ window.worldTestMachineStrike = kind => {
     // 動畫播放期間不重複觸發
     if (P.pourTime >= 0) return;
 
+    playItemSound('champagne-cork');
     P.pourTime = 0;
 
     // 每次重新播放時，準備軟木塞
@@ -1848,16 +1850,6 @@ window.worldTestMachineStrike = kind => {
   const blinkDuration = .55;
   const CAT = { state: 'sleep', t: 0, wait: rnd(15, 40), tx: 0, tz: 0, act: '', actT: 0, actDur: 1, blink: rnd(8, 16), ballNear: false };
 
-  let catMeow = null;
-  function playCatMeow() {
-    const v = typeof getSfxVolumeLevel === 'function' ? getSfxVolumeLevel() : .5;
-    if (v <= 0) return;
-    if (!catMeow) { catMeow = new Audio('assets/sounds/cat-meow.mp3'); catMeow.preload = 'auto'; }
-    catMeow.volume = Math.min(1, .5 * v);
-    catMeow.currentTime = 0;
-    catMeow.play().catch(() => {});
-  }
-
   function playCatReaction(asleep, [name, duration]) {
     if (name === 'none') {
       if (asleep) CAT.t = 0;
@@ -1868,7 +1860,7 @@ window.worldTestMachineStrike = kind => {
     if (asleep) CAT.state = 'stir';
     else if (name === 'lickPaw') CAT.state = 'idle';
     CAT.t = 0;
-    if (name === 'meow') playCatMeow();
+    if (name === 'meow') playItemSound('cat-meow');
   }
 
   create('cat', o => {

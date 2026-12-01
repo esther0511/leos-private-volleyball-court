@@ -601,32 +601,12 @@ const trees=[];
 
 /* ===== 真實樹葉沙沙聲 ===== */
 
-const treeRustleAudio = new Audio(
-  'assets/sounds/tree-rustle.mp3'
-);
-
-treeRustleAudio.preload = 'auto';
-treeRustleAudio.volume = 0.18;
-
-let lastTreeRustle = 0;
-
+let lastTreeRustle = -Infinity;
 function playTreeRustle() {
-
-  // 樹葉音效使用獨立的音效音量
-  treeRustleAudio.volume =
-    0.18 * getSfxVolumeLevel();
-
-  if (treeRustleAudio.volume === 0) return;
   const now = performance.now();
-
   if (now - lastTreeRustle < 400) return;
-
   lastTreeRustle = now;
-
-  treeRustleAudio.pause();
-  treeRustleAudio.currentTime = 0;
-
-  treeRustleAudio.play().catch(() => {});
+  playItemSound('tree-rustle');
 }
 
 /* ===== 樹葉飄落系統 ===== */
@@ -4150,6 +4130,67 @@ $('#ulFile').addEventListener('change', async e => {
 let impactAudioCtx = null;
 let lastImpactTime = 0;
 
+// 互動物件共用音效音量。首次操作時準備音檔，讓動畫稍後也能在 Safari 發聲。
+const itemSoundLevels = {
+  'cat-meow': .62, 'tree-rustle': .30, 'bottle-splash': .52,
+  'bag-buckle': .48, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58
+};
+const itemBuffers = new Map();
+const playingItems = new Map();
+let itemOutput;
+
+function loadItemSound(name) {
+  if (!itemBuffers.has(name)) {
+    const buffer = fetch('assets/sounds/' + name + '.mp3')
+      .then(response => {
+        if (!response.ok) throw new Error('Missing sound: ' + name);
+        return response.arrayBuffer();
+      })
+      .then(bytes => impactAudioCtx.decodeAudioData(bytes))
+      .catch(() => { itemBuffers.delete(name); return null; });
+    itemBuffers.set(name, buffer);
+  }
+  return itemBuffers.get(name);
+}
+
+function prepareItemAudio() {
+  if (!AudioContextClass || !getSfxVolumeLevel()) return;
+  if (!impactAudioCtx) impactAudioCtx = new AudioContextClass();
+  if (!itemOutput) {
+    itemOutput = impactAudioCtx.createGain();
+    itemOutput.gain.value = getSfxVolumeLevel();
+    itemOutput.connect(impactAudioCtx.destination);
+    Object.keys(itemSoundLevels).forEach(loadItemSound);
+  }
+  if (impactAudioCtx.state !== 'running') return impactAudioCtx.resume().catch(() => {});
+}
+for (const event of ['pointerup', 'keydown', 'click']) {
+  window.addEventListener(event, prepareItemAudio, { capture: true, passive: true });
+}
+
+async function playItemSound(name) {
+  if (!getSfxVolumeLevel()) return;
+  await prepareItemAudio();
+  if (!itemOutput) return;
+  const buffer = await loadItemSound(name);
+  if (!buffer || !getSfxVolumeLevel() || impactAudioCtx.state !== 'running') return;
+  const previous = playingItems.get(name);
+  if (previous) previous.stop();
+  const source = impactAudioCtx.createBufferSource();
+  const gain = impactAudioCtx.createGain();
+  gain.gain.value = itemSoundLevels[name];
+  source.buffer = buffer;
+  source.connect(gain);
+  gain.connect(itemOutput);
+  playingItems.set(name, source);
+  source.onended = () => {
+    if (playingItems.get(name) === source) playingItems.delete(name);
+    source.disconnect();
+    gain.disconnect();
+  };
+  source.start();
+}
+
 // 柔和、低沉的球體撞擊聲
 function playSoftImpact(power = 0.5, crisp = false) {
 
@@ -4925,9 +4966,7 @@ function setSfxVolume(v) {
     );
   } catch (e) {}
 
-  // 真實樹葉錄音也跟著調整
-  treeRustleAudio.volume =
-    .18 * getSfxVolumeLevel();
+  if (itemOutput) itemOutput.gain.value = getSfxVolumeLevel();
 }
 
 // ===== 音效音量預聽 =====

@@ -389,20 +389,20 @@ document.head.append(boatHudStyle);
     }
     if(state.bag){
       const wrap=tools(content);
-      wrap.append(button('打開背包',()=>{view='bag';tab='letters';render();}));
+      wrap.append(button('打開背包',()=>open('bag')));
     }
   }
   function renderLetters() {
     if(state.letter){
       const r=row('船上找到的信',state.letterOpened?'已拆封，可再次閱讀。':'目前還是封好的。');
       tools(r).append(button(state.letterOpened?'閱讀':'拆開信封',()=>{
-        state.letterOpened=true;persist();view='letter';render();
+        playItemSound('paper-turn');state.letterOpened=true;persist();view='letter';render();
       }));
     }
     if(state.letters.length){
       for(const letter of state.letters){
         const r=row(letter.sender || '一封漂來的信','已收藏');
-        tools(r).append(button('閱讀',()=>{view='found-letter';panel.dataset.letterId=letter.id;render();}));
+        tools(r).append(button('閱讀',()=>{playItemSound('paper-turn');view='found-letter';panel.dataset.letterId=letter.id;render();}));
       }
     }
     if(!state.letter && !state.letters.length)hint('目前還沒有收藏的信件。');
@@ -426,13 +426,13 @@ document.head.append(boatHudStyle);
       if(state.pagesRemaining<=0)return;
       state.pagesRemaining--;state.entries.unshift({id:newId(),text:'',at:Date.now()});
       if (!persist()) { state.entries.shift(); state.pagesRemaining++; hint('儲存失敗，未新增頁面。'); return; }
-      entryIndex=0;render();
+      playItemSound('paper-turn');entryIndex=0;render();
     },state.pagesRemaining===0));
     bar.append(button('取出一張空白紙',()=>{
       if(state.pagesRemaining<=0)return;
       state.pagesRemaining--;state.sheets.unshift({id:newId(),text:'',at:Date.now()});
       if (!persist()) { state.sheets.shift(); state.pagesRemaining++; hint('儲存失敗，未取出紙張。'); return; }
-      tab='sheets';render();
+      playItemSound('paper-turn');tab='sheets';render();
     },state.pagesRemaining===0));
     if(state.entries.length===0){hint('這本日誌目前還沒有寫過的頁面。');return;}
     entryIndex=Math.min(entryIndex,state.entries.length-1);
@@ -444,8 +444,8 @@ document.head.append(boatHudStyle);
     box.addEventListener('input',()=>{entry.text=box.value;persist();});
     r.append(box);
     const turn=tools(r);
-    turn.append(button('上一頁',()=>{entryIndex++;render();},entryIndex>=state.entries.length-1));
-    turn.append(button('下一頁',()=>{entryIndex--;render();},entryIndex===0));
+    turn.append(button('上一頁',()=>{playItemSound('paper-turn');entryIndex++;render();},entryIndex>=state.entries.length-1));
+    turn.append(button('下一頁',()=>{playItemSound('paper-turn');entryIndex--;render();},entryIndex===0));
   }
   function packSheet(sheet) {
     const empty = state.bottles.find(b => !b.text);
@@ -604,9 +604,10 @@ document.head.append(boatHudStyle);
     placeBesideBoat();
   };
   function close() {panel.hidden=true;}
-  function open(which='bag') {
+  function open(which='bag', sound='bag-buckle') {
     if(which==='boat' && !access.isSailing())return;
     if(which==='bag' && !state.bag)return;
+    if(which==='bag') playItemSound(sound);
     view=which;tab='letters';
     if(access.isSailing())access.pauseControls?.();
     render();panel.hidden=false;placeBesideBoat();
@@ -653,7 +654,7 @@ document.head.append(boatHudStyle);
   openBackpackTab: (name = 'letters') => {
     if (!state.bag) return false;
 
-    open('bag');
+    open('bag', name === 'journal' ? 'paper-turn' : 'bag-buckle');
 
     tab = [
       'letters',
@@ -689,6 +690,7 @@ document.head.append(boatHudStyle);
     }
 
     open('boat');
+    playItemSound('paper-turn');
     view = 'letter';
     render();
 

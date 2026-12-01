@@ -1,2 +1,16 @@
 # leos-private-volleyball-court
 A private volleyball court, just for Leo.
+
+## 互動音效
+
+音檔收在 `assets/sounds/`。以下 Freesound 錄音採 CC0，遊戲版已剪輯及調整音量。
+
+| 用途 | 原錄音 |
+| --- | --- |
+| 黑貓喵叫 | [skymary](https://freesound.org/people/skymary/sounds/412017/) |
+| 樹葉搖動 | [SierraHWills](https://freesound.org/people/SierraHWills/sounds/368453/) |
+| 漂流瓶水花 | [vibe_crc](https://freesound.org/people/vibe_crc/sounds/50623/) |
+| 防水背包扣具 | [wojti_pojti](https://freesound.org/people/wojti_pojti/sounds/865935/) |
+| 信紙與日誌 | [Beussa](https://freesound.org/people/Beussa/sounds/749880/) |
+| 香檳杯氣泡 | [jonsept](https://freesound.org/people/jonsept/sounds/579105/) |
+| 香檳軟木塞 | [KenRT](https://freesound.org/people/KenRT/sounds/392624/) |

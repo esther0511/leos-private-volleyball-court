@@ -1135,6 +1135,7 @@ const wet = [
     if (bottles.some(b => !b.taken && b.mode !== 'idle')) return false;
 
     access.pauseControls?.();
+    playItemSound('bottle-splash');
     o.mode = 'opening';
     o.age = 0;
 
@@ -1271,6 +1272,7 @@ const wet = [
   let reading = null;
 
   function showLetter(o) {
+    playItemSound('paper-turn');
     o.mode = 'reading';
     reading = o;
 
@@ -1649,7 +1651,10 @@ const wet = [
           .22 + (1-t) * .95 + Math.sin(Math.PI*t) * 1.25,
           o.from.z + (o.z - o.from.z) * t);
         o.root.rotation.z = (1 - t) * Math.PI;
-        if (t === 1) o.mode = 'idle';
+        if (t === 1) {
+          o.mode = 'idle';
+          playItemSound('bottle-splash');
+        }
         continue;
       }
 
