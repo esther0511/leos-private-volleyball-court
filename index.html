@@ -245,6 +245,16 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   transform: translateY(0);
 }
 
+.nightMusicCredit {
+  margin: 12px 0 0;
+  text-align: center;
+  color: white;
+  font-size: 11px;
+  line-height: 1.5;
+  text-shadow: 0 1px 3px #172940;
+}
+.nightMusicCredit a { color: inherit; }
+
 /* 兩條滑桿並排 */
 .volumeColumns {
   display: flex;
@@ -463,7 +473,10 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   </div>
 
 </div>
-
+<p class="nightMusicCredit">夜曲《Moonlight》<br>
+  <a href="https://www.scottbuckley.com.au/library/moonlight/" target="_blank" rel="noopener">Scott Buckley</a> ·
+  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+</p>
 </div>
   
 <!-- 生日彩蛋：短暫暗場 -->
@@ -4322,6 +4335,70 @@ try {
 let musicCtx = null;
 let musicMaster = null;
 let musicTimer = null;
+let dayBus, nightBus;
+let nightBuffer = null, nightSource = null, nightLoading = false;
+let nightRetryAfter = 0, nightOffset = 0, nightStartedAt = 0;
+let nightMix = -1, nightPauseTimer = null;
+
+// 和天空共用遊戲時鐘，點太陽與自然入夜會經過相同的漸變。
+function nightMusicAmount() {
+  const h = Tm % 24;
+  if (h < 4.5) return 1;
+  if (h < 5.5) return 5.5 - h;
+  return Math.max(0, Math.min(1, (h - 17) / 1.5));
+}
+
+async function loadNightMusic() {
+  nightLoading = true;
+  try {
+    const response = await fetch('./assets/music/moonlight.mp3');
+    if (!response.ok) throw new Error('Moonlight ' + response.status);
+    nightBuffer = await musicCtx.decodeAudioData(await response.arrayBuffer());
+  } catch {
+    nightRetryAfter = performance.now() + 60000;
+  } finally {
+    nightLoading = false;
+  }
+}
+
+function pauseNightMusic(rewind = false) {
+  if (nightSource) {
+    nightOffset = (musicCtx.currentTime - nightStartedAt) % nightBuffer.duration;
+    nightSource.stop();
+    nightSource.disconnect();
+    nightSource = null;
+  }
+  if (rewind) nightOffset = 0;
+}
+
+function pauseNightAfterFade() {
+  clearTimeout(nightPauseTimer);
+  nightPauseTimer = setTimeout(pauseNightMusic, 1600);
+}
+
+function updateNightMix() {
+  const amount = nightMusicAmount();
+  if (amount > 0 && !nightBuffer && !nightLoading && performance.now() >= nightRetryAfter) {
+    loadNightMusic();
+  }
+  const now = musicCtx.currentTime;
+  if (amount > 0 && nightBuffer && !nightSource) {
+    nightSource = musicCtx.createBufferSource();
+    nightSource.buffer = nightBuffer;
+    nightSource.loop = true;
+    nightSource.connect(nightBus);
+    nightSource.start(now, nightOffset);
+    nightStartedAt = now - nightOffset;
+  }
+  // 音檔可播放後才退掉白天的旋律。快速切換也從當下音量接續。
+  const mix = nightSource ? amount : 0;
+  if (mix !== nightMix) {
+    dayBus.gain.setTargetAtTime(1 - mix, now, 1.4);
+    nightBus.gain.setTargetAtTime(0.28 * mix, now, 1.4);
+    nightMix = mix;
+  }
+  if (amount === 0 && nightBus.gain.value < 0.0003) pauseNightMusic(true);
+}
 
 let musicStep = 0;
 let nextMusicTime = 0;
@@ -4460,6 +4537,8 @@ function beginBirthdayMusic() {
 
   }
 
+
+  pauseNightAfterFade();
 
   // 原本音樂漸弱
   musicMaster.gain.cancelScheduledValues(now);
@@ -4616,7 +4695,7 @@ function playMusicNote(
   );
 
   oscillator.connect(gain);
-  gain.connect(musicMaster);
+  gain.connect(dayBus);
 
   oscillator.start(start);
   oscillator.stop(start + duration + 0.02);
@@ -4626,6 +4705,12 @@ function playMusicNote(
 function scheduleMusic() {
 
   if (!musicCtx || !musicOn) return;
+
+  updateNightMix();
+  if (nightMix === 1 && dayBus.gain.value < 0.001) {
+    nextMusicTime = musicCtx.currentTime + 0.08;
+    return;
+  }
 
   while (
     nextMusicTime < musicCtx.currentTime + 0.6
@@ -4678,15 +4763,7 @@ async function startMusic() {
     return;
   }
 
-  if (!musicCtx) {
-
-    musicCtx = new AudioContextClass();
-
-    musicMaster = musicCtx.createGain();
-    musicMaster.gain.value = 0;
-
-    musicMaster.connect(musicCtx.destination);
-  }
+  ensureMusicContext();
 
   try {
     await musicCtx.resume();
@@ -4694,7 +4771,8 @@ async function startMusic() {
     return;
   }
 
-  if (!musicOn || musicTimer || bday.active) return;
+  if (!musicAudible() || musicTimer || bday.active) return;
+  clearTimeout(nightPauseTimer);
 
   const now = musicCtx.currentTime;
 
@@ -4729,6 +4807,8 @@ function stopMusic() {
   if (!musicCtx || !musicMaster) return;
 
   const now = musicCtx.currentTime;
+
+  pauseNightAfterFade();
 
   // 音樂柔和地淡出
   musicMaster.gain.cancelScheduledValues(now);
@@ -4886,20 +4966,25 @@ function applyMusicVolume() {
 
 }
 
+function ensureMusicContext() {
+  if (musicCtx) return;
+  musicCtx = new AudioContextClass();
+  musicMaster = musicCtx.createGain();
+  musicMaster.gain.value = 0;
+  musicMaster.connect(musicCtx.destination);
+  dayBus = musicCtx.createGain();
+  nightBus = musicCtx.createGain();
+  nightBus.gain.value = 0;
+  dayBus.connect(musicMaster);
+  nightBus.connect(musicMaster);
+}
+
 // 手機瀏覽器需要在使用者按下時啟用音訊
 function prepareMusicAudio() {
 
   if (!AudioContextClass) return;
 
-  if (!musicCtx) {
-
-    musicCtx = new AudioContextClass();
-
-    musicMaster = musicCtx.createGain();
-    musicMaster.gain.value = 0;
-
-    musicMaster.connect(musicCtx.destination);
-  }
+  ensureMusicContext();
 
   if (musicCtx.state === 'suspended') {
     musicCtx.resume().catch(() => {});

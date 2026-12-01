@@ -1,6 +1,10 @@
 # leos-private-volleyball-court
 A private volleyball court, just for Leo.
 
+## 夜晚背景音樂
+
+[《Moonlight》— Scott Buckley](https://www.scottbuckley.com.au/library/moonlight/) 使用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授權。遊戲版將全曲轉為單聲道 MP3，並依球場時段調整播放音量。
+
 ## 互動音效
 
 音檔收在 `assets/sounds/`。以下 Freesound 錄音採 CC0，遊戲版已剪輯及調整音量。
