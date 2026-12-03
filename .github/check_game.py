@@ -55,6 +55,9 @@ def check_page(browser, base, dev):
     name = "dev.html" if dev else "index.html"
     with browser.new_context(viewport={"width": 960, "height": 640}) as context:
         page = context.new_page()
+        # Seed a legacy string note only in this disposable browser context.
+        context.add_init_script("""if (localStorage.getItem('vb-notes') === null)
+            localStorage.setItem('vb-notes', JSON.stringify(['舊紙條']))""")
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("requestfailed", lambda request: errors.append(
@@ -74,11 +77,19 @@ def check_page(browser, base, dev):
             frame.wait_for_function("first => R.info.render.frame > first", arg=first)
             if frame.evaluate("VB_IS_DEV") != dev:
                 raise RuntimeError("Unexpected save mode")
+            if frame.evaluate("localStorage.getItem('vb-notes') !== JSON.stringify(['舊紙條'])"):
+                raise RuntimeError("Startup changed the original notes")
+            if dev:
+                frame.evaluate("vbStore.setItem('vb-notes', JSON.stringify(['預覽紙條']))")
+                if frame.evaluate("localStorage.getItem('vb-notes') !== JSON.stringify(['舊紙條'])"):
+                    raise RuntimeError("Developer preview overwrote production notes")
+            elif not frame.evaluate("notes.some(note => note.t === '舊紙條')"):
+                raise RuntimeError("Legacy note did not load")
             if dev:
                 page.wait_for_function("""() => ['sceneState', 'itemsState', 'roamState']
                     .every(id => document.getElementById(id).textContent === '已載入')""")
                 page.select_option("#visitDay", "7")
-                page.wait_for_function("() => document.querySelector('.machine-tools').open")
+                page.wait_for_function("() => document.querySelector('#machineTools').open")
         finally:
             if errors:
                 raise RuntimeError(f"{name}: " + "\n".join(errors))
