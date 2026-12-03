@@ -774,6 +774,42 @@ const wet = [
 
   props.add(journal);
 
+  const deckPapers = [
+    {model:envelope, key:'letter', delay:0, tilt:-.18},
+    {model:journal, key:'log', delay:.18, tilt:.14}
+  ];
+  for (const paper of deckPapers) paper.rest = paper.model.position.clone();
+  const bagMouth = bag.position.clone();
+  bagMouth.y += .52;
+  let unpackTime = null;
+
+  function syncDeckPapers(animate = false) {
+    const state = cabin.getState();
+    for (const {model, key, rest} of deckPapers) {
+      model.visible = state.deckUnpacked && !state[key];
+      if (unpackTime === null) model.position.copy(rest);
+    }
+    if (animate) {
+      unpackTime = 0;
+      stepUnpacking(0);
+    }
+  }
+
+  function stepUnpacking(dt) {
+    if (unpackTime === null) return;
+    unpackTime += dt;
+    for (const {model, rest, delay, tilt} of deckPapers) {
+      const t = ease((unpackTime - delay) / .82);
+      const arc = Math.sin(Math.PI * t);
+      model.position.lerpVectors(bagMouth, rest, t);
+      model.position.y += .34 * arc;
+      model.rotation.z = tilt * arc;
+      model.scale.setScalar(.18 + .82 * t);
+    }
+    if (unpackTime >= 1) unpackTime = null;
+  }
+  syncDeckPapers();
+
   // 隱藏舊版船艙裝飾，避免重疊。
   const legacyProps = boat.art.children.filter(
     group => {
@@ -1459,7 +1495,8 @@ const wet = [
     const candidates = objectHits
       .filter(
         m =>
-          m.parent?.parent?.visible !== false
+          m.parent.visible && m.parent.parent.visible &&
+          (m.parent === bag || unpackTime === null)
       )
       .concat(
         bottleHits.filter(
@@ -1726,6 +1763,7 @@ const wet = [
     const t =
       performance.now() * .001;
 
+    stepUnpacking(dt);
     updateShoals(t);
     let hasNearbyBottle = false;
     let opening = false;
@@ -1915,6 +1953,7 @@ const wet = [
 
   window.VBDriftBottles = {
     releaseBottle,
+    syncDeckPapers,
 
     visibleBottleCount: () =>
       bottles.filter(
