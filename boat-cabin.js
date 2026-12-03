@@ -643,6 +643,23 @@ document.head.append(boatHudStyle);
   // 公開接口保留原始方法；後續漂流瓶可以直接與同一份存檔接軌。
   window.VBBoatCabin = {
   getState: () => clone(state),
+  ...(VB_IS_DEV ? {createGullTestSheet() {
+    if (!state.pagesRemaining || state.sheets.length>=100) throw Error('測試日誌已用完。');
+    const sheets=[{id:newId(), text:'海風今天很輕，這是一張測試紙條。', at:Date.now()},...state.sheets];
+    const next={...state, sheets, pagesRemaining:state.pagesRemaining-1};
+    if (!persistState(next)) throw Error('測試紙條無法儲存。');
+    Object.assign(state,next);
+  }} : {}),
+  courierSheets: () => state.sheets.filter(s=>s.text.trim()).map(s=>({...s})),
+  keepCourierReply(id, text) {
+    if (state.letters.some(l=>l.id===id)) return true;
+    if (state.letters.length >= 100 || !text || text.length > 4000) return false;
+    const letters = [...state.letters, {id, text, sender:'創作者的回信'}];
+    if (!persistState({...state, letters})) return false;
+    state.letters = letters;
+    if (!panel.hidden) render();
+    return true;
+  },
 
   show: () => open('boat'),
 

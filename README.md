@@ -23,3 +23,15 @@ A private volleyball court, just for Leo.
 | 遠雷 | [sarson](https://freesound.org/people/sarson/sounds/195522/) |
 
 點擊彩虹時的短音為合成音效。
+
+## 海鳥信件（開發分支）
+
+開啟 dev.html 的「海鳥信件」，選「召喚海鳥」，等牠落在岸邊岩石。點牠選「交付紙條」。「測試紙條交付」可在開發存檔內產生一張測試紙。需要測試斷線時先按「模擬下一次傳送失敗」。寄出後用模擬收信匣安排返航；重新整理後可選第 31 天回到海岸。原始船信、收到的信和漂流瓶內容不在選擇清單內。
+
+正式收信服務需由專案擁有者設定：
+
+1. 建立專用的 Supabase 專案。在 SQL Editor 執行本分支的 supabase/seabird.sql 一次。
+2. 開啟 Email OTP 登入，在 Magic Link 與 Confirm signup 信件範本放入驗證碼 {{ .Token }}。設定正式寄信 SMTP，供外部玩家收取驗證碼。管理者先在 Authentication 的 Users 建立並確認自己的電子郵件帳號。
+3. 複製該管理者的 Auth User UUID，在 SQL Editor 執行 `insert into public.gull_admins(uid) values ('管理者的 UUID');`。封存、刪除與返航都由資料庫驗證此清單。
+4. 在 seabird.js 的 config 填入 Project URL 和 publishable key。只有此公開金鑰用於網頁。正式收信測試需在具 HTTPS 的獨立預覽網址進行。兩個測試玩家與一個管理員可用於檢查信件隔離。開發頁右側選「創作者收信匣」登入管理，左側遊戲始終使用模擬資料。
+5. 玩家初次交付時以自己的信箱驗證，同一信箱可從其他裝置讀取送信狀態與回信。原有遊戲內容仍依各裝置本機存檔。刪信會清除收信匣內文明文，保留防止重寄、重領的紀錄與玩家可恢復的回信。

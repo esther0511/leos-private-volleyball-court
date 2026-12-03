@@ -95,6 +95,7 @@
           <option value="14">第 14 天・黑貓</option>
           <option value="15">第 15 天・野餐籃</option>
           <option value="30">12/24・小帆船（開發預覽）</option>
+          <option value="31">12/25・海鳥信使（開發預覽）</option>
         </select>
         <button id="testSpikeUnlock" class="primary space-top" type="button">測試殺球解鎖</button>
         <p class="note" id="dayHint">選擇天數後，直接點球場裡的物件。要測試登場過程，再按「測試殺球解鎖」。</p>
@@ -107,6 +108,9 @@
           </div>
           <p class="note">可直接預覽擊球效果。連發模式最多 20 球，不計分。</p>
         </details>
+        <details class="item-tools" id="gullTools"><summary>海鳥信件</summary>
+          <select id="gullMode"><option value="mock">模擬收信匣</option><option value="cloud">創作者收信匣</option></select>
+          <div id="gullToolsBody"></div></details>
         <details class="item-tools" id="catTools">
           <summary>第 14 天・黑貓測試</summary>
           <label for="catState">狀態</label>
@@ -238,6 +242,7 @@
   function showDay(g) {
     const day = Number(visitDay.value);
     g.setWorldPreviewDay(day);
+    document.querySelector('#gullTools').open = day === 31;
     document.querySelector('#machineTools').open = day === 7;
     document.querySelector('#catTools').open = day === 14;
     document.querySelector('#dayHint').textContent = ({
@@ -657,5 +662,6 @@ weatherTests.forEach(([id, kind, label]) => {
   checkConnection();
 })();
 </script>
+<script src="./seabird.js"></script>
 </body>
 </html>

@@ -3420,6 +3420,7 @@ let ptime=performance.now(),clk=0;
 function frame(now){
   const dt=Math.min(.05,(now-ptime)/1000);ptime=now;clk+=dt;
 skyStep(dt);
+window.VBGull?.step(dt);
 birthdayStep(dt);
 
 // 第五階段：天氣動畫
@@ -5477,6 +5478,7 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./world-items.js"></script>
 <script src="./boat-cabin.js"></script>
 <script src="./drift-bottles.js"></script>
+<script src="./seabird.js"></script>
 <script src="./roam-controls.js"></script>
 <script src="./weather-system.js"></script>
 </body>
