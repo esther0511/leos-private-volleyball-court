@@ -251,13 +251,13 @@
 
   const panel=element('section');
   panel.id='vbGullPanel';panel.hidden=true;panel.setAttribute('aria-labelledby','vbGullTitle');
-  const header=element('header'),title=element('strong','海鳥信使');
+  const header=element('header'),title=element('strong','MR. Reply');
   header.className='vb-boat-head';title.id='vbGullTitle';header.append(title);
   const content=element('div'),note=element('p');
   content.className='gull-actions';note.setAttribute('role','status');
   const report=t=>{note.textContent=t;};
   const close=button(header,'×',()=>{panel.hidden=true;},report);
-  close.dataset.close='';close.setAttribute('aria-label','關閉海鳥面板');
+  close.dataset.close='';close.setAttribute('aria-label','關閉 MR. Reply 面板');
   panel.append(header,content,note);document.body.append(panel);
   function open(){panel.hidden=false;content.replaceChildren();report('');}
   function promptBird(){
