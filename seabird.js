@@ -1,7 +1,7 @@
 // Shared by the island and the developer sidebar. Preview mail never calls Supabase.
 (() => {
   'use strict';
-  const config = { url:'', publishableKey:'', firstDay:'2026-12-25' };
+  const config = { url:'https://vqpamwewkyukqzhputbt.supabase.co', publishableKey:'sb_publishable_vKJrBaByLL0RVS7zgCdJYQ_uZ89G_28', firstDay:'2026-12-25' };
   const element = (tag, text='') => Object.assign(document.createElement(tag), {textContent:text});
   const key = 'vb-gull-simulation-v1';
   const readMock = () => JSON.parse(vbStore.getItem(key) || '[]');
