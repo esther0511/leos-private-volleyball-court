@@ -249,11 +249,16 @@
     finally{syncBusy=false;}
   }
 
-  const panel=element('section');panel.hidden=true;panel.setAttribute('aria-label','海鳥');
-  panel.style.cssText='position:fixed;right:12px;bottom:12vh;z-index:42;width:min(320px,calc(100vw - 48px));max-height:62vh;overflow:auto;padding:14px;border-radius:14px;background:#324956f2;color:white;font:15px/1.5 system-ui;white-space:pre-wrap';
-  const content=element('div'),note=element('p');note.setAttribute('role','status');
-  const report=t=>{note.textContent=t;};button(panel,'關閉',()=>{panel.hidden=true;},report);
-  panel.append(content,note);document.body.append(panel);
+  const panel=element('section');
+  panel.id='vbGullPanel';panel.hidden=true;panel.setAttribute('aria-labelledby','vbGullTitle');
+  const header=element('header'),title=element('strong','海鳥信使');
+  header.className='vb-boat-head';title.id='vbGullTitle';header.append(title);
+  const content=element('div'),note=element('p');
+  content.className='gull-actions';note.setAttribute('role','status');
+  const report=t=>{note.textContent=t;};
+  const close=button(header,'×',()=>{panel.hidden=true;},report);
+  close.dataset.close='';close.setAttribute('aria-label','關閉海鳥面板');
+  panel.append(header,content,note);document.body.append(panel);
   function open(){panel.hidden=false;content.replaceChildren();report('');}
   function promptBird(){
     if(busy)return;open();
