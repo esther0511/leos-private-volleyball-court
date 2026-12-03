@@ -205,8 +205,7 @@ function collectDriftBottle({
       transform:translate(-50%,-50%);width:min(352px,calc(100vw - 32px));
       max-height:min(72dvh,calc(92dvh - 134px),660px);overflow-y:auto;padding:15px;user-select:text;-webkit-user-select:text;}
     #vbBoatCabin[data-anchored] {right:auto;bottom:auto;transform:none;}
-    #vbGullPanel {position:fixed;z-index:42;right:calc(12px + env(safe-area-inset-right,0px));
-      bottom:calc(100px + env(safe-area-inset-bottom,0px));width:min(260px,calc(100vw - 32px));
+    #vbGullPanel {position:fixed;z-index:42;width:min(260px,calc(100vw - 32px));
       max-height:min(62dvh,calc(100dvh - 120px));overflow:auto;padding:14px;overflow-wrap:anywhere;}
     #vbGullPanel .gull-actions {display:grid;gap:7px;}
     #vbGullPanel .gull-actions button {min-height:40px;font-weight:600;white-space:normal;}
@@ -566,20 +565,30 @@ document.head.append(boatHudStyle);
       return;
     }
     panel.dataset.anchored = '';
+    // Use navigation position and heading. The rendered hull is free to bob and roll.
+    levelBoat.makeRotationY(boat.root.rotation.y + boat.art.rotation.y);
+    levelBoat.setPosition(boat.x, .1, boat.z);
+    placeBesideObject(panel, shipCorners, levelBoat);
+  }
+
+  function placeBesideObject(panel, corners, matrix) {
     const viewport = cv.getBoundingClientRect();
     const toX = x => viewport.left + (1 + x) * viewport.width / 2;
     const toY = y => viewport.top + (1 - y) * viewport.height / 2;
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
     cam.updateMatrixWorld();
-    // Use navigation position and heading. The rendered hull is free to bob and roll.
-    levelBoat.makeRotationY(boat.root.rotation.y + boat.art.rotation.y);
-    levelBoat.setPosition(boat.x, .1, boat.z);
-    for (const corner of shipCorners) {
-      projected.copy(corner).applyMatrix4(levelBoat).project(cam);
+    for (const corner of corners) {
+      projected.copy(corner).applyMatrix4(matrix).project(cam);
       if (projected.z < -1 || projected.z > 1) continue;
       const x = toX(projected.x), y = toY(projected.y);
       left = Math.min(left,x); right = Math.max(right,x);
       top = Math.min(top,y); bottom = Math.max(bottom,y);
+    }
+    if (panel.id === 'vbGullPanel') {
+      const outside = right < viewport.left || left > viewport.right ||
+        bottom < viewport.top || top > viewport.bottom;
+      panel.style.visibility = outside ? 'hidden' : '';
+      if (outside) return;
     }
     if (!Number.isFinite(left)) return;
     const gap = 12;
@@ -661,6 +670,7 @@ document.head.append(boatHudStyle);
 
   // 公開接口保留原始方法；後續漂流瓶可以直接與同一份存檔接軌。
   window.VBBoatCabin = {
+  placeBesideObject,
   getState: () => clone(state),
   ...(VB_IS_DEV ? {createGullTestSheet() {
     if (!state.pagesRemaining || state.sheets.length>=100) throw Error('測試日誌已用完。');
