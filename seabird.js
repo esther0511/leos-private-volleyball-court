@@ -83,9 +83,9 @@
     async function setup(){
       version++;api=null;root.replaceChildren(actions,list,msg);actions.replaceChildren();list.replaceChildren();report('');
       if(mode.value==='mock'){
-        for(const [name,cmd] of [['召喚海鳥／測試降落','summon'],['測試紙條交付','paper'],['測試領取回信','interact'],['模擬下一次傳送失敗','fail'],['重新載入測試球場','reload']])
+        for(const [name,cmd] of [['召喚海鳥／測試降落','summon'],['召喚海鳥到船首','boat'],['測試紙條交付','paper'],['測試領取回信','interact'],['模擬下一次傳送失敗','fail'],['重新載入測試球場','reload']])
           button(actions,name,async()=>{if(cmd==='reload'){document.getElementById('preview').contentWindow.location.reload();return;}
-            if(cmd==='summon')document.getElementById('visitDay').value='31';
+            if(cmd==='summon'||cmd==='boat')document.getElementById('visitDay').value='31';
             await game().VBGull.dev.test(cmd);await refresh();},report);
       } else {
         const v=version;
@@ -212,7 +212,13 @@
     coords.needsUpdate=true;
   }
   function setState(next){
-    if(state===next)return;state=next;elapsed=0;
+    if(state===next)return;
+    if(onBoat && (next==='out'||next==='visiting-out')){
+      departure=boatPoint.clone();onBoat=false;
+    }
+    if(next==='in' && returnId)onBoat=false;
+    if(next==='in'||next==='absent')departure=null;
+    state=next;elapsed=0;
     if(mock && window.parent!==window)window.parent.postMessage({type:'VB_GULL_PREVIEW'},location.origin);
     const i=hitList.indexOf(root);if(i>=0)hitList.splice(i,1);
     if(['idle','reply','empty'].includes(next))hitList.push(root);
@@ -306,9 +312,15 @@
     actor.position.set(perch.x-135*distance,perch.y+.12+24*distance+Math.sin(distance*Math.PI)*3,perch.z+12*distance);
     actor.rotation.y=Math.PI/2-(departing?Math.PI*clamp(distance*25):0);
   }
+  const boatPoint=new T3.Vector3(), boatOrientation=new T3.Quaternion();
+  let onBoat=false,departure=null,wasSailing=false;
+  function availableBoat(){
+    const b=window.VBBoatAccess?.getObject();
+    return b?.unlocked && !b.pending && !b.arrival && !b.stored && b.root.visible ? b : null;
+  }
   function step(dt){
     clock+=dt;elapsed+=dt;
-    const perch=shore.gullPerch();
+    const rock=shore.gullPerch();
     if(!eligible()){
       root.visible=false;panel.hidden=true;
       const index=hitList.indexOf(root);if(index>=0)hitList.splice(index,1);
@@ -319,7 +331,19 @@
       sessionChecked=true;client().then(async c=>{if((await c.auth.getSession()).data.session){api=c;await sync();}else synced=true;}).catch(()=>{sessionChecked=false;});
     }
     if(clock-lastSync>(active() || !synced || mock ? 4 : 60)){lastSync=clock;void sync();}
-    if(state==='absent' && elapsed>nextVisit && (mock||synced||!config.url)){returnId=null;setState('in');}
+    if(state==='absent' && elapsed>nextVisit && (mock||synced||!config.url)){returnId=null;onBoat=!!availableBoat() && Math.random()<.28;setState('in');}
+    const sailing=window.VBBoatAccess.isSailing(),boat=onBoat && availableBoat();
+    if(boat){
+      boat.art.updateWorldMatrix(true,false);
+      boat.art.localToWorld(boatPoint.set(0,.74,-1.42));
+      if(sailing && !wasSailing && state==='idle' && !busy && panel.hidden && Math.random()<.40)
+        setState('visiting-out');
+    }else if(onBoat){
+      if(state==='pickup')setState('out');
+      else setState('visiting-out');
+    }
+    wasSailing=sailing;
+    const perch=onBoat?boatPoint:(departure||rock);
     const flying=['in','out','visiting-out'].includes(state), perched=['idle','reply','empty','pickup'].includes(state);
     root.visible=perched||flying;
     if(!root.visible)return;
@@ -327,6 +351,11 @@
     if(state==='in')distance=(1-clamp(elapsed/4.5))**2;
     if(state==='out'||state==='visiting-out')distance=clamp(elapsed/5.5)**1.5;
     flightPath(root,perch,distance,['out','visiting-out'].includes(state));
+    if(boat && onBoat && distance===0){
+      boat.art.getWorldQuaternion(boatOrientation);
+      root.quaternion.copy(boatOrientation);
+      root.rotateY(Math.PI);
+    }
     const pickup=state==='pickup',progress=clamp((elapsed-.3)/1.1);
     sheet.visible=pickup && elapsed<1.65;
     if(sheet.visible){roll(progress);sheet.position.set(0,.14+.18*progress,1.1-.46*progress);}
@@ -345,7 +374,7 @@
     else if(state==='out' && elapsed>5.5)setState('waiting');
     else if(state==='in' && elapsed>=4.5)void landed();
     else if(state==='visiting-out' && elapsed>5.5){nextVisit=35+Math.random()*40;setState('absent');}
-    else if(['idle','empty'].includes(state) && elapsed>95 && panel.hidden && !busy && !active()){
+    else if(['idle','empty'].includes(state) && elapsed>95 && !(onBoat && sailing) && panel.hidden && !busy && !active()){
       // Short non-mail visits. Departures carrying mail never use this timer.
       setState('visiting-out');
     }
@@ -358,11 +387,20 @@
       if(state!=='reply' && !cabin.courierSheets().some(s=>!readMock().some(r=>r.paper_id===s.id)))cabin.createGullTestSheet();
       promptBird();return;
     }
-    if(cmd==='summon'){
-      window.setWorldPreviewDay(31);forced=true;remember({summoned:true});
+    if(cmd==='summon'||cmd==='boat'){
+      if(VB_DEV_STATE.visitDay!==31)window.setWorldPreviewDay(31);forced=true;remember({summoned:true});
       tgtP.set(-38,.7,11.75);ct.d=8;ct.ph=1.16;ct.th=.5;
       await sync();
-      if(!active()){returnId=null;setState('in');elapsed=0;}
+      if(!active()){
+        if(cmd==='boat'){
+          const arriving=window.VBBoatAccess.getObject()?.arrival;
+          if(arriving){arriving.t=arriving.d;window.worldItemsStep(0);}
+        }
+        const b=availableBoat();
+        if(cmd==='boat' && !b)throw Error('請先將小帆船放回海上。');
+        onBoat=cmd==='boat';returnId=null;departure=null;setState('in');elapsed=0;
+        if(onBoat)tgtP.set(b.x,1,b.z);
+      }
     }
   }
   if(mock && local.summoned)forced=true;
