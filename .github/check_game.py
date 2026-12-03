@@ -85,6 +85,19 @@ def check_page(browser, base, dev):
                     raise RuntimeError("Developer preview overwrote production notes")
             elif not frame.evaluate("notes.some(note => note.t === '舊紙條')"):
                 raise RuntimeError("Legacy note did not load")
+            if not dev:
+                button = page.locator("#musicToggle")
+                button.click()
+                frame.wait_for_function("musicPlaying() && musicButton.getAttribute('aria-pressed') === 'true'")
+                frame.evaluate("musicCtx.suspend()")
+                frame.wait_for_function("musicButton.getAttribute('aria-pressed') === 'false'")
+                button.click()
+                frame.wait_for_function("musicPlaying() && musicOn")
+                button.click()
+                frame.wait_for_function("!musicOn && musicTimer === null")
+                page.reload()
+                button.click()
+                frame.wait_for_function("musicPlaying()")
             if dev:
                 page.wait_for_function("""() => ['sceneState', 'itemsState', 'roamState']
                     .every(id => document.getElementById(id).textContent === '已載入')""")
