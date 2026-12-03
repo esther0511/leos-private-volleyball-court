@@ -220,26 +220,104 @@ const wet = [
   const rockCoords = [
     [-38.2, 11.75, .76],
     [-39.05, 11.35, .48],
-    [-37.52, 11.46, .32]
+    [-37.52, 11.46, .32],
+    [-61, 19, 1.25], [-62.5, 19.8, .68],
+    [-99, 1, 2.1], [-101.3, 2, 1.1], [-97.4, -.5, .65],
+    [-148, 43, 2.5], [-151, 44.3, 1.45],
+    [-187, -50, 3.1], [-190.8, -51, 1.65],
+    [-246, 96, 2.8], [-249, 94, 1.85],
+    [-310, -120, 3.4], [-306.5, -118, 1.4],
+    [-385, 33, 3.2], [-389, 35, 1.75]
   ];
 
+  const reefGeometry = new T3.DodecahedronGeometry(1);
+  const reefMaterial = new T3.MeshLambertMaterial({color:0x89928d, flatShading:true});
   for (const [x, z, r] of rockCoords) {
-    const rock = new T3.Mesh(
-      new T3.DodecahedronGeometry(r, 0),
-      new T3.MeshLambertMaterial({
-        color: 0x89928d,
-        flatShading: true
-      })
-    );
-
+    const rock = new T3.Mesh(reefGeometry, reefMaterial);
     rock.position.set(x, .20, z);
-    rock.scale.set(1.15, .65, .95);
-
+    rock.scale.set(1.15*r, .65*r, .95*r);
+    if (x < -45) rock.rotation.y = x;
     rockGroup.add(rock);
   }
 
   rockGroup.visible = false;
   sc.add(rockGroup);
+
+  // The island ground sits just below the water. Use sea-coloured, shallow
+  // surface silhouettes so the schools remain legible on both sides of its edge.
+  function fishGeometry(glider) {
+    const cheek = [.16, 0, .10], back = [0, .15, .04], belly = [0, -.10, .04];
+    const nose = [0, 0, .57], wrist = [0, 0, -.36];
+    const faces = [];
+    for (const side of [-1, 1]) {
+      const flank = [side * cheek[0], cheek[1], cheek[2]];
+      const wing = glider ? [side * .55, .08, -.28] : [side * .24, -.02, -.13];
+      faces.push(nose, flank, back, nose, belly, flank, wrist, back, flank,
+        wrist, flank, belly, flank, wing, [side * .09, .02, -.20],
+        wrist, [side * .20, .025, -.63], [0, .015, -.54]);
+    }
+    faces.push(back, [0, .28, -.12], [0, .06, -.22]);
+    const geo = new T3.BufferGeometry();
+    geo.setAttribute('position', new T3.Float32BufferAttribute(faces.flat(), 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  const swimmingShape = fishGeometry(false);
+  const flyingShape = fishGeometry(true);
+  const fishPose = new T3.Object3D();
+  const shoals = [];
+
+  function addShoal(x, z, rx, rz, size, count, glider = false) {
+    const material = new T3.MeshLambertMaterial({
+      color:glider ? 0xa5cfce : size > 1 ? 0x527e83 : 0x639c9e,
+      side:T3.DoubleSide, flatShading:true
+    });
+    const mesh = new T3.InstancedMesh(glider ? flyingShape : swimmingShape, material, count);
+    mesh.instanceMatrix.setUsage(T3.DynamicDrawUsage);
+    mesh.position.set(x, 0, z);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    sc.add(mesh);
+    shoals.push({mesh, rx, rz, size, glider});
+  }
+
+  addShoal(-49, 14, 4, 1.6, .55, 8);
+  addShoal(-77, 12, 7, 2.4, .65, 10);
+  addShoal(-91, 18, 10, 3, 2.5, 1);
+  addShoal(-113, 10, 8, 4, .82, 2, true);
+  addShoal(-143, 24, 10, 6, .68, 12);
+  addShoal(-165, -4, 16, 8, 3.5, 2);
+  addShoal(-213, -38, 11, 6, .9, 2, true);
+  addShoal(-245, 82, 14, 8, .75, 10);
+  addShoal(-295, -96, 18, 9, 3.6, 2);
+  addShoal(-365, 24, 16, 9, 2.9, 1);
+
+  function updateShoals(t) {
+    for (const {mesh, rx, rz, size, glider} of shoals) {
+      const {x, z} = mesh.position;
+      mesh.visible = boat.unlocked && access.isSailing() && Math.hypot(boat.x-x, boat.z-z) < 80;
+      if (!mesh.visible) continue;
+      const speed = glider ? .32 : .13;
+      for (let i = 0; i < mesh.count; i++) {
+        const phase = t * speed + x + i * .13;
+        const wave = Math.sin(phase);
+        const spread = 1 + .16 * Math.sin(i * 2.4);
+        const cycle = (t + Math.abs(x) + i * .38) % 19;
+        const jumping = glider && cycle < 1.8;
+        const arc = jumping ? Math.PI * cycle / 1.8 : 0;
+        fishPose.position.set(rx * spread * Math.cos(phase), .10 + 1.25*Math.sin(arc),
+          rz * spread * wave + .30*Math.sin(i*2.1));
+        const yaw = Math.atan2(-rx * wave, rz * Math.cos(phase));
+        fishPose.rotation.set(jumping ? -.42*Math.cos(arc) : 0,
+          yaw + .07*Math.sin(t*3+i), 0, 'YXZ');
+        fishPose.scale.set(size, size*(jumping ? 1 : .35), size);
+        fishPose.updateMatrix();
+        mesh.setMatrixAt(i, fishPose.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
 
   // 找出原本的大面積矩形海面。
   const oldSeaMeshes = sc.children.filter(m =>
@@ -1648,6 +1726,7 @@ const wet = [
     const t =
       performance.now() * .001;
 
+    updateShoals(t);
     let hasNearbyBottle = false;
     let opening = false;
     for (const o of bottles) {
