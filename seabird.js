@@ -259,7 +259,21 @@
   const close=button(header,'×',()=>{panel.hidden=true;},report);
   close.dataset.close='';close.setAttribute('aria-label','關閉 MR. Reply 面板');
   panel.append(header,content,note);document.body.append(panel);
-  function open(){panel.hidden=false;content.replaceChildren();report('');}
+  // 固定停棲姿態的包圍範圍，眨眼、轉頭時面板不會晃動。
+  const perchCorners = Array.from({length:8}, (_, i) => new T3.Vector3(
+    i & 1 ? .55 : -.55, i & 2 ? .82 : -.13, i & 4 ? .83 : -.85
+  ));
+  function placePanel() {
+    if (panel.hidden) return;
+    root.updateWorldMatrix(true,false);
+    cabin.placeBesideObject(panel,perchCorners,root.matrixWorld);
+  }
+  const renderItems = window.worldItemsRenderStep;
+  window.worldItemsRenderStep = (...args) => {
+    renderItems?.(...args);
+    placePanel();
+  };
+  function open(){panel.hidden=false;content.replaceChildren();report('');placePanel();}
   function promptBird(){
     if(busy)return;open();
     if(state==='reply'){
