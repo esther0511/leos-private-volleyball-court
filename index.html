@@ -4695,8 +4695,10 @@ function playMusicNote(
 // 安排下一組旋律
 function scheduleMusic() {
 
-  if (!musicCtx || !musicOn) return;
+  if (musicCtx?.state !== 'running' || !musicAudible()) return;
 
+  // 分頁休眠後從現在接奏，跳過已經錯過的音符。
+  if (nextMusicTime < musicCtx.currentTime) nextMusicTime = musicCtx.currentTime + 0.02;
   updateNightMix();
   if (nightMix === 1 && dayBus.gain.value < 0.001) {
     nextMusicTime = musicCtx.currentTime + 0.08;
@@ -4746,6 +4748,11 @@ async function startMusic() {
 
   // 生日彩蛋播放時，不啟動一般背景旋律
   if (bday.active) {
+    if (musicAudible() && AudioContextClass) {
+      if (!birthdayMusicBus) beginBirthdayMusic();
+      else prepareMusicAudio();
+    }
+    updateMusicButton();
     applyMusicVolume();
     return;
   }
@@ -4762,7 +4769,12 @@ async function startMusic() {
     return;
   }
 
-  if (!musicAudible() || musicTimer || bday.active) return;
+  if (musicCtx.state !== 'running' || !musicAudible() || bday.active) return;
+  if (musicTimer !== null) {
+    applyMusicVolume();
+    updateMusicButton();
+    return;
+  }
   clearTimeout(nightPauseTimer);
 
   const now = musicCtx.currentTime;
@@ -4785,6 +4797,7 @@ musicMaster.gain.setTargetAtTime(
     scheduleMusic,
     150
   );
+  updateMusicButton();
 }
 
 // 關閉音樂
@@ -4886,9 +4899,14 @@ function musicAudible() {
 
 // ===== 音符外觀與聲波 =====
 
+function musicPlaying() {
+  return musicAudible() && musicCtx?.state === 'running' &&
+    (musicTimer !== null || (bday.active && birthdayMusicBus !== null));
+}
+
 function updateMusicButton() {
 
-  const audible = musicAudible();
+  const audible = Boolean(musicPlaying());
   const v = Number(musicVolume.value) / 100;
 
   musicButton.classList.toggle('off', !audible);
@@ -4960,6 +4978,7 @@ function applyMusicVolume() {
 function ensureMusicContext() {
   if (musicCtx) return;
   musicCtx = new AudioContextClass();
+  musicCtx.addEventListener('statechange', updateMusicButton);
   musicMaster = musicCtx.createGain();
   musicMaster.gain.value = 0;
   musicMaster.connect(musicCtx.destination);
@@ -4977,7 +4996,7 @@ function prepareMusicAudio() {
 
   ensureMusicContext();
 
-  if (musicCtx.state === 'suspended') {
+  if (musicCtx.state === 'suspended' || musicCtx.state === 'interrupted') {
     musicCtx.resume().catch(() => {});
   }
 }
@@ -5016,7 +5035,7 @@ function setMusicVolume(v) {
       } catch (e) {}
     }
 
-    if (musicTimer) {
+    if (musicTimer && musicCtx.state === 'running') {
       applyMusicVolume();
     } else {
       startMusic();
@@ -5167,8 +5186,6 @@ musicButton.addEventListener('pointerdown', e => {
 
   if (e.button !== 0) return;
 
-  prepareMusicAudio();
-
   clearTimeout(musicHideTimer);
 
   musicButton.classList.add('holding');
@@ -5297,7 +5314,7 @@ musicButton.addEventListener('click', e => {
     return;
   }
 
-  if (musicAudible()) {
+  if (musicPlaying()) {
 
     musicOn = false;
     stopMusic();
@@ -5404,10 +5421,14 @@ sfxVolume.addEventListener('input', () => {
 });
 
 // Safari 的觸控啟用可能要等到放手；切回分頁後也允許再次喚醒。
-function activateCourtMusic() {
+function activateCourtMusic(event) {
+  if (musicButton.contains(event.target) || musicVolumePanel.contains(event.target)) return;
   if (!musicAudible() || bday.active) return;
   if (!musicTimer || musicCtx?.state !== 'running') startMusic();
 }
+document.addEventListener('visibilitychange', event => {
+  if (!document.hidden && musicCtx) activateCourtMusic(event);
+});
 document.addEventListener('click', activateCourtMusic, true);
 document.addEventListener('keydown', activateCourtMusic, true);
 document.addEventListener('pointerup', activateCourtMusic, true);
