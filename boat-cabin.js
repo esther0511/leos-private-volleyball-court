@@ -175,7 +175,7 @@ function collectDriftBottle({
 
   const css = document.createElement('style');
   css.textContent = `
-    #vbBoatCtrl, #vbBoatCabin {
+    #vbBoatCtrl, #vbBoatCabin, #vbGullPanel {
       box-sizing:border-box;border:1px solid rgba(255,255,255,.42);
       border-radius:16px;background:rgba(29,42,80,.50);color:#fff;
       box-shadow:0 12px 28px rgba(10,20,45,.22);
@@ -184,15 +184,15 @@ function collectDriftBottle({
     }
     #vbBoatCtrl {left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));
       width:min(242px,calc(100vw - 32px));padding:13px;user-select:none;-webkit-user-select:none;}
-    #vbBoatCtrl .vb-boat-head, #vbBoatCabin .vb-boat-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;}
-    #vbBoatCtrl .vb-boat-head strong, #vbBoatCabin .vb-boat-head strong {font-size:15px;letter-spacing:.08em;}
-    #vbBoatCtrl button, #vbBoatCabin button, #vbBagButton {
+    #vbBoatCtrl .vb-boat-head, #vbBoatCabin .vb-boat-head, #vbGullPanel .vb-boat-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;}
+    #vbBoatCtrl .vb-boat-head strong, #vbBoatCabin .vb-boat-head strong, #vbGullPanel .vb-boat-head strong {font-size:15px;letter-spacing:.08em;}
+    #vbBoatCtrl button, #vbBoatCabin button, #vbGullPanel button, #vbBagButton {
       border:1px solid rgba(255,255,255,.34);border-radius:10px;background:rgba(255,255,255,.10);
       color:#fff;font:inherit;cursor:pointer;padding:9px;transition:background .18s ease,border-color .18s ease;
     }
-    #vbBoatCtrl button:hover, #vbBoatCabin button:hover, #vbBagButton:hover {background:rgba(255,255,255,.19);}
-    #vbBoatCtrl button:focus-visible, #vbBoatCabin button:focus-visible, #vbBagButton:focus-visible {outline:2px solid #fff1c5;outline-offset:2px;}
-    #vbBoatCtrl [data-exit], #vbBoatCabin [data-close] {display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:4px 10px;font-size:12px;font-weight:600;}
+    #vbBoatCtrl button:hover, #vbBoatCabin button:hover, #vbGullPanel button:hover, #vbBagButton:hover {background:rgba(255,255,255,.19);}
+    #vbBoatCtrl button:focus-visible, #vbBoatCabin button:focus-visible, #vbGullPanel button:focus-visible, #vbBagButton:focus-visible {outline:2px solid #fff1c5;outline-offset:2px;}
+    #vbBoatCtrl [data-exit], #vbBoatCabin [data-close], #vbGullPanel [data-close] {display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:4px 10px;font-size:12px;font-weight:600;}
     #vbBoatCtrl [data-cabin] {display:block;width:100%;margin:0 0 9px;min-height:40px;font-weight:600;}
     #vbBoatCtrl .arrows {display:grid;grid-template-columns:repeat(3,44px);justify-content:center;gap:5px;margin:0;}
     #vbBoatCtrl .arrows button {height:40px;padding:0;font-size:21px;font-weight:600;}
@@ -205,6 +205,14 @@ function collectDriftBottle({
       transform:translate(-50%,-50%);width:min(352px,calc(100vw - 32px));
       max-height:min(72dvh,calc(92dvh - 134px),660px);overflow-y:auto;padding:15px;user-select:text;-webkit-user-select:text;}
     #vbBoatCabin[data-anchored] {right:auto;bottom:auto;transform:none;}
+    #vbGullPanel {position:fixed;z-index:42;right:calc(12px + env(safe-area-inset-right,0px));
+      bottom:calc(100px + env(safe-area-inset-bottom,0px));width:min(260px,calc(100vw - 32px));
+      max-height:min(62dvh,calc(100dvh - 120px));overflow:auto;padding:14px;overflow-wrap:anywhere;}
+    #vbGullPanel .gull-actions {display:grid;gap:7px;}
+    #vbGullPanel .gull-actions button {min-height:40px;font-weight:600;white-space:normal;}
+    #vbGullPanel p {margin:0;white-space:pre-wrap;}
+    #vbGullPanel [role=status]:not(:empty) {margin-top:8px;}
+    #vbGullPanel input {min-width:0;box-sizing:border-box;width:100%;padding:8px;font:inherit;}
     #vbBoatCabin[hidden] {display:none!important;}
     #vbBoatCabin .vb-hint {margin:0 0 10px;font-size:12px;opacity:.83;line-height:1.6;}
     #vbBoatCabin .vb-row {padding:11px 0;border-top:1px solid rgba(255,255,255,.2);}
