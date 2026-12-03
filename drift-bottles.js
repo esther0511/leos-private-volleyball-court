@@ -1389,6 +1389,9 @@ const wet = [
         )
       );
 
+    const gullHit = window.VBGull?.hitTarget();
+    if (gullHit) candidates.push(gullHit);
+
     const intersections =
       raycast.intersectObjects(
         candidates,
@@ -1845,6 +1848,7 @@ const wet = [
         o.root.visible
       ).length,
 
+    gullPerch: () => rockGroup.visible ? {x:rockCoords[0][0], y:.66, z:rockCoords[0][1]} : null,
     terrainProgress,
 
     isReading: () =>
