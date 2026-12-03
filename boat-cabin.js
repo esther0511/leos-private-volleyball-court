@@ -56,6 +56,7 @@ From 啟航前的 L`;
   const state = {
     letter: saved.letter === true,
     bag: saved.bag === true,
+    deckUnpacked: saved.deckUnpacked ?? (saved.bag === true || saved.letter === true || saved.log === true),
     log: saved.log === true,
     letterOpened: saved.letterOpened === true,
     entries,
@@ -336,7 +337,7 @@ document.head.append(boatHudStyle);
   mesh(log,.33,.04,.45,0,0,0,0xe9dec6);
   mesh(log,.06,.055,.46,-.145,.005,0,0x355c97);
   log.position.set(.24,.708,-.83);log.rotation.y = -.18;boat.art.add(log);props.log = log;
-  const syncProps = () => { for (const id of ['letter','bag','log']) props[id].visible = !state[id];bagButton.hidden = !state.bag; };
+  const syncProps = () => { for (const id of ['letter','bag','log']) props[id].visible = !state[id] && (id === 'bag' || state.deckUnpacked);bagButton.hidden = !state.bag; };
   syncProps();
 
   const panel = document.createElement('section');
@@ -363,7 +364,7 @@ document.head.append(boatHudStyle);
   };
   const tools = host => {const d=el('div','vb-tools');host.append(d);return d;};
   const picked = id => {
-  if (state[id]) return;
+  if (state[id] || (id !== 'bag' && !state.deckUnpacked)) return;
 
   state[id] = true;
 
@@ -373,6 +374,7 @@ document.head.append(boatHudStyle);
   }
 
   syncProps();
+  window.VBDriftBottles?.syncDeckPapers?.();
   render();
 };
 
@@ -383,6 +385,7 @@ document.head.append(boatHudStyle);
       ['bag','背包','可以裝信紙、空白紙和日後撿到的瓶子。','拿起背包'],
       ['log','航海日誌','裡面還有許多空白頁。','拿起日誌']
     ]) {
+      if (id !== 'bag' && !state.deckUnpacked) continue;
       const r=row(name, state[id] ? '已收進物品。' : desc);
       const wrap=tools(r);
       wrap.append(button(state[id]?'已取得':verb,()=>picked(id),state[id]));
@@ -607,6 +610,14 @@ document.head.append(boatHudStyle);
   function open(which='bag', sound='bag-zipper') {
     if(which==='boat' && !access.isSailing())return;
     if(which==='bag' && !state.bag)return;
+    if(which==='bag' && !state.deckUnpacked) {
+      if (!persistState({...state, deckUnpacked:true})) {
+        popText('背包未能儲存，請再試一次。');
+        return;
+      }
+      state.deckUnpacked = true;
+      window.VBDriftBottles?.syncDeckPapers?.(true);
+    }
     if(which==='bag') playItemSound(sound);
     view=which;tab='letters';
     if(access.isSailing())access.pauseControls?.();
