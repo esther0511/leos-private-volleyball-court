@@ -2233,7 +2233,7 @@ window.worldBirthdayCatReaction = () => {
 
     if (cameraMode === 'boat') {
       Object.assign(deckLook, deckStart);
-      popText('使用方向鍵或 WASD 航行，拖曳畫面環顧。');
+      popText('方向鍵或 WASD 航行，前進時按住 Shift 加速，拖曳畫面環顧。');
     }
 
   });
@@ -3214,7 +3214,7 @@ const p = nearest(
       updateBoatControls();
     };
 
-  const helmKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
+  const helmKeys = new Set(['shift', 'w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
   for (
     const btn of
     controls.querySelectorAll('[data-key]')
@@ -5077,8 +5077,12 @@ if (
 
         const paused = window.VBDriftBottles?.isReading?.() || window.VBBoatCabin?.isOpen?.();
         if (cameraMode === 'boat' && !paused) {
-          boatSpeed += ((forward ? 5 : 0) - (backward ? 4 : 0)) * dt;
-          boatSpeed = Math.max(-1.8, Math.min(5, boatSpeed));
+          const boosting = forward && !backward && pressed.has('shift');
+          const thrust = boosting ? 8.5 : 5;
+          // Ease down to cruising speed when Shift is released.
+          const speedLimit = boosting ? 8.5 : Math.max(5, boatSpeed - 4 * dt);
+          boatSpeed += ((forward ? thrust : 0) - (backward ? 4 : 0)) * dt;
+          boatSpeed = Math.max(-1.8, Math.min(speedLimit, boatSpeed));
           boatHeading += (Number(right) - Number(left)) * 1.25 * dt;
         } else {
           boatSpeed = 0;
