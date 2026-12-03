@@ -180,10 +180,15 @@
       const tip=oval(wing,ink,sign*.75,0,-.33,.28,.04,.115);tip.rotation.y=sign*.50;
       wings.push(wing);
     }
-    oval(head,yellow,0,-.025,.27,.061,.048,.17);oval(head,ink,0,-.025,.391,.046,.039,.052);
-    oval(head,0xb26149,0,-.030,.433,.031,.031,.035);
-    head.add(beak);beak.position.set(0,-.062,.39);
-    return {root,head,beak,pose(t,flight,fold,dip){
+    const jaw=new T3.Group();head.add(jaw);jaw.position.set(0,-.040,.19);
+    oval(head,yellow,0,-.014,.29,.061,.033,.15);
+    oval(head,ink,0,-.014,.398,.045,.027,.048);
+    oval(head,0xb26149,0,-.017,.435,.030,.022,.033);
+    oval(jaw,0xd09842,0,-.009,.115,.053,.023,.142);
+    oval(jaw,ink,0,-.009,.211,.035,.017,.045);
+    head.add(beak);beak.position.set(0,-.061,.423);
+    return {root,head,beak,pose(t,flight,fold,dip,opening=0){
+      jaw.rotation.x=opening;
       head.rotation.y=flight?0:.32*Math.sin(t*.74)*Math.sin(t*.23);
       const preen=flight || dip ? 0 : Math.max(0,1-Math.abs(t%38-32)/1.1);
       head.rotation.y+=preen*.95;
@@ -326,7 +331,16 @@
     sheet.visible=pickup && elapsed<1.65;
     if(sheet.visible){roll(progress);sheet.position.set(0,.14+.18*progress,1.1-.46*progress);}
     scroll.visible=state==='reply'||state==='out'||(pickup&&elapsed>=1.65)||(state==='in'&&active()?.carrying);
-    bird.pose(clock,flying,1-clamp(distance*15),pickup?.63*Math.sin(Math.PI*clamp((elapsed-.7)/1.8)):0);
+    // Open before contact, then close around the roll while it stays on the upper bill.
+    const grip=.16, peak=.56;
+    let opening=scroll.visible?grip:0;
+    if(pickup){
+      const ease=v=>(1-Math.cos(Math.PI*clamp(v)))/2;
+      opening=peak*ease((elapsed-.85)/.55)-(peak-grip)*ease((elapsed-1.46)/.38);
+    }else if(!flying && !scroll.visible){
+      opening=.29*Math.sin(Math.PI*clamp((elapsed%14-2.5)/.85))**2;
+    }
+    bird.pose(clock,flying,1-clamp(distance*15),pickup?.63*Math.sin(Math.PI*clamp((elapsed-.7)/1.8)):0,opening);
     if(pickup && elapsed>2.6)setState('out');
     else if(state==='out' && elapsed>5.5)setState('waiting');
     else if(state==='in' && elapsed>=4.5)void landed();
