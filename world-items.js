@@ -2226,14 +2226,14 @@ window.worldBirthdayCatReaction = () => {
     );
 
   }, () => {
-    cameraMode =
-      cameraMode === 'boat' ? 'orbit' : 'boat';
+    if (cameraMode === 'boat') return leaveBoat();
+    cameraMode = 'boat';
 
     updateBoatControls();
 
     if (cameraMode === 'boat') {
       Object.assign(deckLook, deckStart);
-      popText('使用方向鍵或 WASD 航行，拖曳畫面環顧。');
+      popText('方向鍵或 WASD 航行，前進時按住 Shift 加速，拖曳畫面環顧。');
     }
 
   });
@@ -3208,13 +3208,33 @@ const p = nearest(
 
   document.body.append(controls);
 
-  controls.querySelector('[data-exit]').onclick =
-    () => {
-      cameraMode = 'orbit';
-      updateBoatControls();
-    };
+  const boatExit = controls.querySelector('[data-exit]');
+  boatExit.onclick = leaveBoat;
 
-  const helmKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
+  function updateBoatExitLabel(boat) {
+    const [x, z] = POS.sailboat;
+    const nearDock = Math.hypot(boat.x - x, boat.z - z) <= 6;
+    const label = nearDock ? '離船' : '返回岸邊';
+    if (boatExit.getAttribute('aria-label') === label) return;
+    boatExit.textContent = nearDock ? '離船 ×' : label;
+    boatExit.setAttribute('aria-label', label);
+  }
+
+  function leaveBoat() {
+    if (cameraMode !== 'boat') return;
+    const boat = byId.get('sailboat');
+    [boat.x, boat.z] = POS.sailboat;
+    boat.root.position.set(boat.x, .1, boat.z);
+    boatHeading = harborHeading;
+    boat.art.rotation.y = -boatHeading;
+    tgtP.set(harborView.x, 1, harborView.z);
+    Object.assign(ct, {th:harborView.th, ph:harborView.ph, d:harborView.d, tilt:harborView.tilt});
+    window.VBBoatCabin?.hide();
+    cameraMode = 'orbit';
+    updateBoatControls();
+  }
+
+  const helmKeys = new Set(['shift', 'w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
   for (
     const btn of
     controls.querySelectorAll('[data-key]')
@@ -3251,7 +3271,9 @@ const p = nearest(
         ? 'block'
         : 'none';
 
-    if (cameraMode !== 'boat') {
+    if (cameraMode === 'boat') {
+      updateBoatExitLabel(byId.get('sailboat'));
+    } else {
       pressed.clear();
       boatSpeed = 0;
     }
@@ -3273,10 +3295,7 @@ const p = nearest(
       e.preventDefault();
     }
 
-    if (k === 'escape') {
-      cameraMode = 'orbit';
-      updateBoatControls();
-    }
+    if (k === 'escape') leaveBoat();
   });
 
   window.addEventListener(
@@ -4555,6 +4574,7 @@ window.worldChairControl = (yaw, pitch) => {
 };
 
 window.worldExitSpecialView = () => {
+  if (cameraMode === 'boat') return leaveBoat();
   if (cameraMode === 'orbit') return;
 
   cameraMode = 'orbit';
@@ -5077,8 +5097,12 @@ if (
 
         const paused = window.VBDriftBottles?.isReading?.() || window.VBBoatCabin?.isOpen?.();
         if (cameraMode === 'boat' && !paused) {
-          boatSpeed += ((forward ? 5 : 0) - (backward ? 4 : 0)) * dt;
-          boatSpeed = Math.max(-1.8, Math.min(5, boatSpeed));
+          const boosting = forward && !backward && pressed.has('shift');
+          const thrust = boosting ? 8.5 : 5;
+          // Ease down to cruising speed when Shift is released.
+          const speedLimit = boosting ? 8.5 : Math.max(5, boatSpeed - 4 * dt);
+          boatSpeed += ((forward ? thrust : 0) - (backward ? 4 : 0)) * dt;
+          boatSpeed = Math.max(-1.8, Math.min(speedLimit, boatSpeed));
           boatHeading += (Number(right) - Number(left)) * 1.25 * dt;
         } else {
           boatSpeed = 0;
@@ -5119,6 +5143,7 @@ if (
           o.z
         );
 
+        if (cameraMode === 'boat') updateBoatExitLabel(o);
         o.art.rotation.y = -boatHeading;
 
         o.art.rotation.z =
