@@ -398,12 +398,12 @@ for (const id of [
   }, 900);
 
   timeButtons.forEach(button => {
-    button.addEventListener('click', () => {
+    button.addEventListener('click', event => {
       const game = court();
-      if (isFn(game, 'activateCourtMusic')) game.activateCourtMusic();
       if (!send('time', { hour: Number(button.dataset.hour) })) return;
       timeButtons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
       report(`已切換至「${button.textContent.trim()}」，球場時間繼續前進。`, 'success');
+      if (isFn(game, 'activateCourtMusic')) game.activateCourtMusic(event);
     });
   });
 
