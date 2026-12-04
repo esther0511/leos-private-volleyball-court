@@ -262,10 +262,11 @@ def startup():
             for dev in (False, True):
                 check_page(browser, base, dev)
             with browser.new_page() as page:
-                page.goto(base + "previews/weather-30/index.html?vbDev=1")
-                page.wait_for_function("!!window.islandSeason")
+                page.goto(base + "dev.html")
+                frame = page.locator("#preview").element_handle().content_frame()
+                frame.wait_for_function("!!window.islandSeason")
                 for kind, seconds in [("snow", 30), ("blizzard", 45), ("blizzard", 80), ("clear", 260)]:
-                    page.evaluate("""([kind, seconds]) => {
+                    frame.evaluate("""([kind, seconds]) => {
                         worldTestWeather(kind);
                         for(let i=0;i<seconds*4;i++) vbWeatherStep(.25);
                         const snowy=kind!=='clear';
@@ -283,8 +284,11 @@ def startup():
                            court.children[1].material.color.getHex()!==0xe0a176)
                             throw Error('Court colors changed');
                     }""", [kind, seconds])
-            for path in ("", "previews/weather-30/"):
-                check_daylight_controls(browser, base + path)
+            check_daylight_controls(browser, base)
+            with browser.new_page() as page:
+                for name in ("index.html", "dev.html"):
+                    page.goto(base + "previews/weather-30/" + name)
+                    page.wait_for_url(base + "dev.html")
             browser.close()
         finally:
             server.shutdown()
