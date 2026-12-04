@@ -237,6 +237,13 @@ def check_daylight_controls(browser, base):
             colors.append(frame.evaluate("sc.background.getHex()"))
             assert button.get_attribute("aria-pressed") == "true"
         assert colors[2] != colors[5], "No visible change from noon to night"
+        frame.wait_for_function("nightSource && nightMix === 1 && dayBus.gain.value === 0")
+        stopped_at = frame.evaluate("musicStep")
+        frame.wait_for_timeout(1000)
+        assert frame.evaluate("musicStep") == stopped_at
+        page.locator('[data-hour="9.5"]').click()
+        frame.wait_for_function("!nightSource && nightBus.gain.value === 0 && dayBus.gain.value === 1")
+        assert frame.evaluate("musicStep") > stopped_at
         assert not errors, errors
 
 

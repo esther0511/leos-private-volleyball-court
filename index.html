@@ -4330,14 +4330,12 @@ let musicTimer = null;
 let dayBus, nightBus;
 let nightBuffer = null, nightSource = null, nightLoading = false;
 let nightRetryAfter = 0, nightOffset = 0, nightStartedAt = 0;
-let nightMix = -1, nightPauseTimer = null;
+const MUSIC_FADE_SECONDS = 3;
+let nightMix = 0, fadeFrom = 0, fadeStartedAt = 0, nightPauseTimer = null;
 
-// 和天空共用遊戲時鐘，點太陽與自然入夜會經過相同的漸變。
-function nightMusicAmount() {
-  const h = Tm % 24;
-  if (h < 4.5) return 1;
-  if (h < 5.5) return 5.5 - h;
-  return Math.max(0, Math.min(1, (h - 17) / 1.5));
+function currentNightMix(now) {
+  const progress = Math.min(1, Math.max(0, (now - fadeStartedAt) / MUSIC_FADE_SECONDS));
+  return fadeFrom + (nightMix - fadeFrom) * progress;
 }
 
 async function loadNightMusic() {
@@ -4369,13 +4367,14 @@ function pauseNightAfterFade() {
 }
 
 function updateNightMix() {
-  const amount = nightMusicAmount();
+  const hour = Tm % 24;
+  const isNight = hour >= 18.5 || hour < 5;
   const approachingNight = (Tm % 24) >= 16.5;
-  if ((amount > 0 || approachingNight) && !nightBuffer && !nightLoading && performance.now() >= nightRetryAfter) {
+  if ((isNight || approachingNight) && !nightBuffer && !nightLoading && performance.now() >= nightRetryAfter) {
     loadNightMusic();
   }
   const now = musicCtx.currentTime;
-  if (amount > 0 && nightBuffer && !nightSource) {
+  if (isNight && nightBuffer && !nightSource) {
     nightSource = musicCtx.createBufferSource();
     nightSource.buffer = nightBuffer;
     nightSource.loop = true;
@@ -4384,13 +4383,21 @@ function updateNightMix() {
     nightStartedAt = now - nightOffset;
   }
   // 音檔可播放後才退掉白天的旋律。快速切換也從當下音量接續。
-  const mix = nightSource ? amount : 0;
-  if (mix !== nightMix) {
-    dayBus.gain.setTargetAtTime(1 - mix, now, 1.4);
-    nightBus.gain.setTargetAtTime(0.42 * mix, now, 1.4);
-    nightMix = mix;
+  const target = isNight && nightSource ? 1 : 0;
+  if (target !== nightMix) {
+    fadeFrom = currentNightMix(now);
+    fadeStartedAt = now;
+    nightMix = target;
+    for (const [bus, from, to] of [
+      [dayBus, 1 - fadeFrom, 1 - target],
+      [nightBus, .42 * fadeFrom, .42 * target]
+    ]) {
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(from, now);
+      bus.gain.linearRampToValueAtTime(to, now + MUSIC_FADE_SECONDS);
+    }
   }
-  if (amount === 0 && nightBus.gain.value < 0.0003) pauseNightMusic(true);
+  if (!isNight && nightSource && now >= fadeStartedAt + MUSIC_FADE_SECONDS) pauseNightMusic(true);
 }
 
 let musicStep = 0;
@@ -4702,7 +4709,7 @@ function scheduleMusic() {
   // 分頁休眠後從現在接奏，跳過已經錯過的音符。
   if (nextMusicTime < musicCtx.currentTime) nextMusicTime = musicCtx.currentTime + 0.02;
   updateNightMix();
-  if (nightMix === 1 && dayBus.gain.value < 0.001) {
+  if (nightMix === 1) {
     nextMusicTime = musicCtx.currentTime + 0.08;
     return;
   }
