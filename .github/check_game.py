@@ -125,16 +125,41 @@ def check_page(browser, base, dev):
             # Exercise the bag button with a fresh inventory and a previously collected one.
             if dev:
                 frame.evaluate("""vbStore.setItem('vb-boat-cabin-v1', JSON.stringify({
-                    bag:true, letter:true, log:true, deckUnpacked:true, notes:['航海紀錄']
+                    bag:true, letter:true, log:true, deckUnpacked:true, unpackAnimationSeen:true, notes:['航海紀錄']
                 }))""")
                 frame.evaluate("location.reload()")
                 frame.wait_for_function("window.VBBoatCabin?.getState().entries[0]?.text === '航海紀錄'")
+                frame.evaluate("""() => {
+                    setWorldPreviewDay(1);
+                    setWorldPreviewDay(30);
+                    const boat = VBBoatAccess.getObject();
+                    if (!boat.arrival || ['letter','log'].some(k => boat.art.getObjectByName('deck-'+k).visible))
+                        throw Error('Papers on incoming boat');
+                    for (let i = 0; i < 240; i++) worldItemsStep(.05);
+                    if (boat.arrival) throw Error('Boat did not dock');
+                    boat.interact(boat);
+                }""")
+                frame.wait_for_timeout(1000)
+                point = frame.evaluate("""() => {
+                    const bag = VBBoatAccess.getObject().art.getObjectByName('deck-bag');
+                    const hit = bag.children.find(m => m.userData.act);
+                    const pos = hit.getWorldPosition(new T3.Vector3()).project(cam);
+                    const rect = cv.getBoundingClientRect();
+                    return {x:(pos.x+1)*rect.width/2, y:(1-pos.y)*rect.height/2};
+                }""")
+                frame.locator("#c").click(position=point, force=True)
+                frame.wait_for_function("VBBoatCabin.getState().deckUnpacked")
+                if not frame.evaluate("""['letter','log'].every(k =>
+                    VBBoatAccess.getObject().art.getObjectByName('deck-'+k).visible)"""):
+                    raise RuntimeError("Papers disappeared after clicking the physical bag")
+                frame.evaluate("VBBoatCabin.resetPreviewDeck()")
             frame.evaluate("""() => {
                 VBBoatAccess.isSailing = () => true;
                 VBBoatCabin.takeItem('bag');
                 const paper = VBBoatAccess.getObject().art.getObjectByName('deck-letter');
                 const journal = VBBoatAccess.getObject().art.getObjectByName('deck-log');
                 const click = () => document.querySelector('#vbBagButton').click();
+                if (paper.visible || journal.visible) throw Error('Papers visible before first opening');
                 click();
                 const start = paper.position.clone();
                 vbDriftStep(.4);
@@ -143,7 +168,7 @@ def check_page(browser, base, dev):
                 click();
                 vbDriftStep(1.5);
                 const state = VBBoatCabin.getState();
-                if (!state.unpackAnimationSeen || !paper.visible ||
+                if (!state.deckUnpacked || !paper.visible ||
                     !journal.visible || document.querySelector('#vbBoatCabin').hidden)
                     throw Error('Incorrect deck after unpacking');
                 VBBoatCabin.hide();

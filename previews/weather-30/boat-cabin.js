@@ -56,7 +56,14 @@ From 啟航前的 L`;
   const state = {
     letter: saved.letter === true,
     bag: saved.bag === true,
-    deckUnpacked: saved.deckUnpacked ?? (saved.bag === true || saved.letter === true || saved.log === true),
+    // Older saves mixed inventory ownership with placement, so replay the
+    // introduction once while retaining all journal and letter contents.
+    deckUnpacked: saved.deckPlacementVersion === 1 && saved.deckUnpacked === true,
+    deckPlacementVersion: 1,
+    deckPicked: {
+      letter: saved.deckPlacementVersion === 1 && saved.deckPicked?.letter === true,
+      log: saved.deckPlacementVersion === 1 && saved.deckPicked?.log === true
+    },
     log: saved.log === true,
     letterOpened: saved.letterOpened === true,
     entries,
@@ -325,29 +332,6 @@ document.head.append(boatHudStyle);
   bagButton.hidden = !state.bag;
   document.body.append(bagButton);
 
-  // 船上可見的實體物品；已取走便隱藏，不使用 PNG。
-  const mesh = (g,w,h,d,x,y,z,color) => {
-    const m = new T3.Mesh(new T3.BoxGeometry(w,h,d),new T3.MeshLambertMaterial({color}));
-    m.position.set(x,y,z);g.add(m);return m;
-  };
-  const props = {};
-  const envelope = new T3.Group();
-  mesh(envelope,.31,.025,.22,0,0,0,0xf7f0d9);
-  mesh(envelope,.085,.015,.045,0,.022,0,0xcb8f85);
-  envelope.position.set(-.29,.67,-.37);boat.art.add(envelope);props.letter = envelope;
-  const bag = new T3.Group();
-  mesh(bag,.33,.25,.30,0,.1,0,0x886e58);
-  mesh(bag,.37,.04,.32,0,.24,0,0xa8896c);
-  const handle = new T3.Mesh(new T3.TorusGeometry(.105,.021,6,16,Math.PI),new T3.MeshLambertMaterial({color:0x6e5043}));
-  handle.rotation.z = Math.PI;handle.position.y = .33;bag.add(handle);
-  bag.position.set(.27,.67,-.37);boat.art.add(bag);props.bag = bag;
-  const log = new T3.Group();
-  mesh(log,.33,.04,.45,0,0,0,0xe9dec6);
-  mesh(log,.06,.055,.46,-.145,.005,0,0x355c97);
-  log.position.set(.24,.708,-.83);log.rotation.y = -.18;boat.art.add(log);props.log = log;
-  const syncProps = () => { for (const id of ['letter','bag','log']) props[id].visible = !state[id] && (id === 'bag' || state.deckUnpacked);bagButton.hidden = !state.bag; };
-  syncProps();
-
   const panel = document.createElement('section');
   panel.id = 'vbBoatCabin';panel.hidden = true;
   panel.setAttribute('role','dialog');panel.setAttribute('aria-label','船艙與背包');
@@ -371,20 +355,19 @@ document.head.append(boatHudStyle);
     if(description)r.append(el('p','',description));content.append(r);return r;
   };
   const tools = host => {const d=el('div','vb-tools');host.append(d);return d;};
+  const alreadyPicked = id => id === 'bag' ? state.bag : state.deckPicked[id];
   const picked = id => {
-  if (state[id] || (id !== 'bag' && !state.deckUnpacked)) return;
-
-  state[id] = true;
-
-  if (!persist()) {
-    state[id] = false;
-    return;
-  }
-
-  syncProps();
-  window.VBDriftBottles?.syncDeckPapers?.();
-  render();
-};
+    if (alreadyPicked(id)) return true;
+    if (id !== 'bag' && !state.deckUnpacked) return false;
+    const next = {...state, [id]:true};
+    if (id !== 'bag') next.deckPicked = {...state.deckPicked, [id]:true};
+    if (!persistState(next)) return false;
+    Object.assign(state, next);
+    bagButton.hidden = !state.bag;
+    window.VBDriftBottles?.syncDeckPapers?.();
+    render();
+    return true;
+  };
 
   function renderBoat() {
     hint('船艙裡留下了一些東西。');
@@ -394,9 +377,9 @@ document.head.append(boatHudStyle);
       ['log','航海日誌','裡面還有許多空白頁。','拿起日誌']
     ]) {
       if (id !== 'bag' && !state.deckUnpacked) continue;
-      const r=row(name, state[id] ? '已收進物品。' : desc);
+      const r=row(name, alreadyPicked(id) ? '已收進物品。' : desc);
       const wrap=tools(r);
-      wrap.append(button(state[id]?'已取得':verb,()=>picked(id),state[id]));
+      wrap.append(button(alreadyPicked(id)?'已取得':verb,()=>picked(id),alreadyPicked(id)));
     }
     if(state.bag){
       const wrap=tools(content);
@@ -639,21 +622,33 @@ document.head.append(boatHudStyle);
     placeBesideBoat();
   };
   function close() {panel.hidden=true;}
-  function open(which='bag', sound='bag-zipper') {
+  let unpacking = false;
+  function open(which='bag', sound='bag-zipper', requestedTab='letters') {
     if(which==='boat' && !access.isSailing())return;
     if(which==='bag' && !state.bag)return;
-    if(which==='bag' && !state.deckUnpacked) {
-      if (!persistState({...state, deckUnpacked:true})) {
-        popText('背包未能儲存，請再試一次。');
-        return;
-      }
-      state.deckUnpacked = true;
-      window.VBDriftBottles?.syncDeckPapers?.(true);
-    }
+    if (unpacking) return;
     if(which==='bag') playItemSound(sound);
-    view=which;tab='letters';
-    if(access.isSailing())access.pauseControls?.();
-    render();panel.hidden=false;placeBesideBoat();
+    const showPanel = () => {
+      view=which;tab=requestedTab;
+      if(access.isSailing())access.pauseControls?.();
+      render();panel.hidden=false;placeBesideBoat();
+    };
+    if (which === 'bag' && access.isSailing() && !state.deckUnpacked &&
+        window.VBDriftBottles?.unpackDeckPapers) {
+      close();
+      access.pauseControls?.();
+      unpacking = true;
+      window.VBDriftBottles.unpackDeckPapers(completed => {
+        unpacking = false;
+        if (!completed) return;
+        const next = {...state, deckUnpacked:true};
+        if (persistState(next)) Object.assign(state,next);
+        else popText('背包未能儲存，請再試一次。');
+        showPanel();
+      });
+      return;
+    }
+    showPanel();
   }
   cabinButton.addEventListener('click',()=>{
     if(!access.isSailing())return;
@@ -705,6 +700,15 @@ document.head.append(boatHudStyle);
     return true;
   },
 
+  resetPreviewDeck() {
+    if (!VB_IS_DEV) return;
+    state.deckUnpacked = false;
+    state.deckPicked = {letter:false, log:false};
+    persist();
+    close();
+    window.VBDriftBottles?.syncDeckPapers();
+  },
+
   show: () => open('boat'),
 
   hide: close,
@@ -715,16 +719,8 @@ document.head.append(boatHudStyle);
   openBackpackTab: (name = 'letters') => {
     if (!state.bag) return false;
 
-    open('bag', name === 'journal' ? 'paper-turn' : 'bag-zipper');
-
-    tab = [
-      'letters',
-      'journal',
-      'sheets',
-      'bottles'
-    ].includes(name) ? name : 'letters';
-
-    render();
+    const section = ['letters','journal','sheets','bottles'].includes(name) ? name : 'letters';
+    open('bag', section === 'journal' ? 'paper-turn' : 'bag-zipper', section);
     return true;
   },
 
@@ -734,11 +730,7 @@ document.head.append(boatHudStyle);
       return false;
     }
 
-    if (!state[id]) {
-      picked(id);
-    }
-
-    return state[id];
+    return picked(id);
   },
 
   // 直接閱讀船上原本的信件

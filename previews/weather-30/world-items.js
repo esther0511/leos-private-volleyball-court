@@ -4265,6 +4265,7 @@ let lastInput = 0;
   // ===== 第 30 天：小帆船順風漂來 =====
 
 function startWindSailboatArrival(o) {
+  if (VB_IS_DEV) window.VBBoatCabin?.resetPreviewDeck();
 
   // 小帆船從水域遠方出現
  const fromX = ARRIVAL_ROUTE.x - ARRIVAL_ROUTE.rx * .82;
