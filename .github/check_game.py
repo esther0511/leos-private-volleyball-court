@@ -232,6 +232,26 @@ def startup():
             base = f"http://127.0.0.1:{server.server_port}/"
             for dev in (False, True):
                 check_page(browser, base, dev)
+            with browser.new_page() as page:
+                page.goto(base + "previews/weather-30/index.html?vbDev=1")
+                page.wait_for_function("!!window.islandSeason")
+                for kind, seconds in [("snow", 30), ("blizzard", 45), ("clear", 260)]:
+                    page.evaluate("""([kind, seconds]) => {
+                        worldTestWeather(kind);
+                        for(let i=0;i<seconds*4;i++) vbWeatherStep(.25);
+                        const snowy=kind!=='clear';
+                        const caps=trees.map(t=>t.g.children[1].children[0]);
+                        const hills=horizonHills.map(h=>h.children[0]);
+                        const slabs=[bx.children[0]];
+                        sc.traverse(o=>{if(o.userData.winterTop)slabs.push(o.children[0]);});
+                        if(slabs.length!==3 || [...caps,...hills,...slabs].some(m=>m.visible!==snowy))
+                            throw Error('Incorrect snow geometry during '+kind);
+                        if(kind==='blizzard' && slabs[0].scale.x<.99)
+                            throw Error('Incomplete blizzard accumulation');
+                        if(court.children[0].material.color.getHex()!==0x355c97 ||
+                           court.children[1].material.color.getHex()!==0xe0a176)
+                            throw Error('Court colors changed');
+                    }""", [kind, seconds])
             browser.close()
         finally:
             server.shutdown()
