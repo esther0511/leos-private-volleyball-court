@@ -152,6 +152,7 @@
     root.position.set(x, 0, z);
 
     const art = new T3.Group();
+    art.userData.snowSurface = id !== 'cat';
     root.add(art);
     sc.add(root);
 
@@ -1963,6 +1964,7 @@ window.worldTestMachineStrike = kind => {
       else {
         o.x += dx / d * .85 * dt;
         o.z += dz / d * .85 * dt;
+        window.islandSeason?.paw(o.x,o.z,dx/d,dz/d);
         const want = -Math.atan2(dz, dx);
         const diff = Math.atan2(Math.sin(want - P.pose.rotation.y), Math.cos(want - P.pose.rotation.y));
         P.pose.rotation.y += diff * Math.min(1, dt * 5);

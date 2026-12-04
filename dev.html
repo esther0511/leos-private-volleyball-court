@@ -202,6 +202,21 @@
     </button>
   </div>
 
+  <label for="seasonChoice">天氣與天象預覽</label>
+  <select id="seasonChoice">
+    <option value="cloud">陰天</option>
+    <option value="snow">小雪</option>
+    <option value="heavy">大雪</option>
+    <option value="blizzard">暴風雪</option>
+    <option value="mist">薄霧／海霧</option>
+    <option value="meteor">夜空流星</option>
+    <option value="shower">流星雨</option>
+    <option value="aurora">雪夜極光</option>
+    <option value="christmas">聖誕雪景</option>
+    <option value="newyear">跨年煙火</option>
+    <option value="auto">恢復自然天氣</option>
+  </select>
+  <button id="seasonApply" type="button">預覽選取效果</button>
   <button
     id="testWeatherClear"
     type="button"
@@ -212,7 +227,7 @@
 
   <p class="note">
     正式版點擊不同雲朵：
-    1～2 朵小雨、3～5 朵中雨、
+    一般天氣 2 朵小雨，陰天 1 朵即可降雨、3～5 朵中雨、
     6～9 朵雷雨；降雨約 25～45 秒。
     白天雷雨結束後，會出現可點擊的彩虹。
   </p>
@@ -610,6 +625,11 @@ document.querySelector('#testSagArrow')
 
   });
   // ===== 開發者：天氣系統預覽 =====
+
+document.querySelector('#seasonApply').onclick = () => {
+  const kind = document.querySelector('#seasonChoice').value;
+  if (court()?.worldTestWeather?.(kind)) report('已切換天氣預覽。','success');
+};
 
 const weatherTests = [
   ['testRainLight', 'light', '小雨'],
