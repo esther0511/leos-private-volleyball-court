@@ -220,6 +220,26 @@ def check_page(browser, base, dev):
         print(f"{name}: startup OK")
 
 
+def check_daylight_controls(browser, base):
+    with browser.new_page() as page:
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(base + "dev.html")
+        frame = page.locator("#preview").element_handle().content_frame()
+        frame.wait_for_function("!!window.islandSeason")
+        colors = []
+        for hour in ("5.5", "9.5", "12.5", "16.5", "18.8", "23"):
+            button = page.locator(f'[data-hour="{hour}"]')
+            button.click()
+            frame.wait_for_function("h => Math.abs(Tm % 24 - h) < .1", arg=float(hour))
+            before = frame.evaluate("R.info.render.frame")
+            frame.wait_for_function("n => R.info.render.frame > n", arg=before)
+            colors.append(frame.evaluate("sc.background.getHex()"))
+            assert button.get_attribute("aria-pressed") == "true"
+        assert colors[2] != colors[5], "No visible change from noon to night"
+        assert not errors, errors
+
+
 def startup():
     from playwright.sync_api import sync_playwright
 
@@ -254,6 +274,8 @@ def startup():
                            court.children[1].material.color.getHex()!==0xe0a176)
                             throw Error('Court colors changed');
                     }""", [kind, seconds])
+            for path in ("", "previews/weather-30/"):
+                check_daylight_controls(browser, base + path)
             browser.close()
         finally:
             server.shutdown()
