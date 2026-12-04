@@ -2925,7 +2925,7 @@ function resetSelectedPosition() {
     head.append(title, done);
 
     const hint = el('p', 'hint');
-    hint.textContent = '點選場上的物件後，按收納鍵收進車裡。裁判椅可拖曳移位。';
+    hint.textContent = '點選場上的物件後，按收納鍵收進車裡。';
     storeBox.append(head, hint);
 
     if (selected && active(selected)) {
