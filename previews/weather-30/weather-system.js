@@ -92,7 +92,7 @@ function updateRainAudio() {
   if (Math.abs(strength - rainLoop.strength) < .003) return;
   rainLoop.strength = strength;
   const now = impactAudioCtx.currentTime;
-  rainLoop.gain.gain.setTargetAtTime(.35 * strength, now, .08);
+  rainLoop.gain.gain.setTargetAtTime(.35 * strength * weatherSoundLevel, now, .08);
   rainLoop.filter.frequency.setTargetAtTime(1400 + 6600 * strength * strength, now, .12);
 }
 

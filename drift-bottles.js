@@ -144,6 +144,7 @@
   ocean.frustumCulled = false;
 
   sc.add(ocean);
+  ocean.userData.seaSurface = true;
 
   // ====================================
   // 三、沙岸與濕沙
@@ -187,6 +188,7 @@ function makeShore(side, wet) {
     })
   );
 
+  mesh.userData.snowSurface = true;
   mesh.frustumCulled = false;
   mesh.visible = false;
 
@@ -241,6 +243,7 @@ const wet = [
   }
 
   rockGroup.visible = false;
+  rockGroup.userData.snowSurface = true;
   sc.add(rockGroup);
 
   // The island ground sits just below the water. Use sea-coloured, shallow

@@ -19,6 +19,8 @@
   });
 
   const NAME = {
+    christmasTree: '聖誕樹',
+    snowman: '雪人',
     bottle: '水壺',
     cart: '排球車',
     chair: '裁判椅',
@@ -33,6 +35,8 @@
 
   // 每個物件預設落地的位置
   const POS = {
+    christmasTree: [12, -16.5],
+    snowman: [16.5, -15],
     bottle: [-14.2, 2.5],
     cart: [14.5, 1.5],
     chair: [1.0, 10.5],
@@ -152,6 +156,7 @@
     root.position.set(x, 0, z);
 
     const art = new T3.Group();
+    art.userData.snowSurface = id !== 'cat';
     root.add(art);
     sc.add(root);
 
@@ -1963,6 +1968,7 @@ window.worldTestMachineStrike = kind => {
       else {
         o.x += dx / d * .85 * dt;
         o.z += dz / d * .85 * dt;
+        window.islandSeason?.paw(o.x,o.z,dx/d,dz/d);
         const want = -Math.atan2(dz, dx);
         const diff = Math.atan2(Math.sin(want - P.pose.rotation.y), Math.cos(want - P.pose.rotation.y));
         P.pose.rotation.y += diff * Math.min(1, dt * 5);
@@ -2389,8 +2395,32 @@ if (typeof horizonHills !== 'undefined') {
 }
   }
 
+  window.registerWinterDecoration = (id, model) => {
+    const item = create(id, o => o.art.add(model), null, {noStore:true});
+    item.seasonal = true;
+    const saved = layout[id];
+    if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.z)) {
+      item.x = saved.x;
+      item.z = saved.z;
+      item.rot = Number.isFinite(saved.rot) ? saved.rot : 0;
+      place(item);
+    }
+    return visible => {
+      if (item.unlocked === visible) return;
+      item.unlocked = visible;
+      if (!visible && selected === item) {
+        selected = null;
+        drag = null;
+        place(item);
+        renderStorage();
+      }
+      refreshVisibility();
+    };
+  };
+
   function syncDay(day, readyInScene = false) {
     for (const o of list) {
+      if (o.seasonal) continue;
       // 小帆船正式版於 2026/12/24 開放
       // 開發版仍使用第 30 天進行測試
       const unlock = o.id === 'sailboat'

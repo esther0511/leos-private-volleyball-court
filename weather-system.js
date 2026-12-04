@@ -92,7 +92,7 @@ function updateRainAudio() {
   if (Math.abs(strength - rainLoop.strength) < .003) return;
   rainLoop.strength = strength;
   const now = impactAudioCtx.currentTime;
-  rainLoop.gain.gain.setTargetAtTime(.35 * strength, now, .08);
+  rainLoop.gain.gain.setTargetAtTime(.35 * strength * weatherSoundLevel, now, .08);
   rainLoop.filter.frequency.setTargetAtTime(1400 + 6600 * strength * strength, now, .12);
 }
 
@@ -360,7 +360,7 @@ function weatherTapCloud(i) {
   weather.touched.add(i);
   weather.lastTapAt = now;
 
-  const count = weather.touched.size;
+  const count = weather.touched.size + (window.islandSeason.overcast > .48 ? 1 : 0);
 
   // 第一下只播放雲朵反應，不透露隱藏機制
 if (count === 1) return;
@@ -375,6 +375,7 @@ if (count === 1) return;
     weather.kind = 'light';
   }
 
+  window.islandSeason.interactiveRain();
   // 有效觸發後才開始倒數
   weather.remaining = rnd(25, 45);
   weather.rainbowTime = 0;
@@ -387,6 +388,7 @@ if (count === 1) return;
 window.worldTestWeather = kind => {
 
   if (!VB_IS_DEV) return false;
+  if (window.islandSeason.preview(kind, weather)) return true;
   if (['light', 'medium', 'storm'].includes(kind)) prepareItemAudio();
 
   if (kind === 'rainbow') {
@@ -438,6 +440,7 @@ function weatherStep(dt) {
   if (bday.active) {
     stopRainLoop();
     cancelThunder();
+    window.islandSeason.pause();
 
     weatherRain.visible = false;
     weatherRainbow.visible = false;
@@ -447,6 +450,8 @@ function weatherStep(dt) {
     return;
   }
 
+
+  window.islandSeason.step(dt, weather);
 
   // ===== 降雨倒數 =====
 

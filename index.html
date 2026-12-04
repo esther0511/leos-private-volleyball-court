@@ -1710,6 +1710,7 @@ p.lerpVectors(
     bv.y-=G*dt*(b.sp?.45:1);p.addScaledVector(bv,dt);b.armed=Math.max(0,b.armed-dt);
     const on=p.y<=BR+.001;
 if(p.y<=BR){p.y=BR;b.armed=0;
+  if (bv.y < -2.5) window.islandSeason?.bounce(p);
 
 // 發球機練習：通知這顆球已經落地
 if (typeof window.worldMachineOnBallGround === 'function') {
@@ -1757,7 +1758,7 @@ if (
     else if(!on&&sp>.05){const ax=new T3.Vector3(bv.z,0,-bv.x).normalize();ball.rotateOnWorldAxis(ax,sp*dt/BR*.5)}
   }
   b.sq*=Math.exp(-9*dt);ball.scale.set(1+b.sq,1-b.sq,1+b.sq);
-  shadow.position.set(p.x,.045,p.z);const k=1/(1+(p.y-BR)*.25);shadow.scale.set(k,k,k);shadow.material.opacity=.3*k}
+  shadow.position.set(p.x,.045,p.z);const k=1/(1+(p.y-BR)*.25);shadow.scale.set(k,k,k);shadow.material.opacity=.3*k*(1-.65*(window.islandSeason?.overcast || 0))}
 
 /* animation loop */
   
@@ -4134,10 +4135,11 @@ let impactAudioCtx = null;
 let lastImpactTime = 0;
 
 // 互動物件共用音效音量。首次操作時準備音檔，讓動畫稍後也能在 Safari 發聲。
+const weatherSoundLevel = 0.9;
 const itemSoundLevels = {
   'cat-meow': .62, 'tree-rustle': .30, 'bottle-splash': .52,
   'bag-zipper': .48, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58,
-  'champagne-pour': .17, 'weather-thunder': .40, 'rainbow-touch': .19
+  'champagne-pour': .17, 'weather-thunder': .40 * weatherSoundLevel, 'rainbow-touch': .19 * weatherSoundLevel
 };
 const itemBuffers = new Map();
 const playingItems = new Map();
@@ -5504,6 +5506,7 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./drift-bottles.js"></script>
 <script src="./seabird.js"></script>
 <script src="./roam-controls.js"></script>
+<script src="./island-season.js"></script>
 <script src="./weather-system.js"></script>
 </body>
 </html>

@@ -64,6 +64,7 @@ def check_page(browser, base, dev):
             f"{request.url}: {request.failure}") if request.resource_type == "script" else None)
         page.on("response", lambda resp: errors.append(f"{resp.status} {resp.url}")
                 if resp.status >= 400 and resp.request.resource_type == "script" else None)
+        page.on("console", lambda m: errors.append(m.text) if "Shader Error" in m.text else None)
         try:
             page.goto(base + name, wait_until="load", timeout=60000)
             frame = page.locator("#preview").element_handle().content_frame() if dev else page
@@ -101,6 +102,17 @@ def check_page(browser, base, dev):
             if dev:
                 page.wait_for_function("""() => ['sceneState', 'itemsState', 'roamState']
                     .every(id => document.getElementById(id).textContent === '已載入')""")
+                for kind in ["cloud", "mist", "snow", "heavy", "blizzard", "aurora",
+                             "meteor", "christmas", "auto"]:
+                    page.select_option("#seasonChoice", kind)
+                    page.click("#seasonApply")
+                    frame.wait_for_function("() => !!window.islandSeason")
+                    frame.evaluate("vbWeatherStep(0.5)")
+                    visible = frame.evaluate("""() => sc.children.filter(o =>
+                        ['christmasTree','snowman'].includes(o.userData.worldItem) && o.visible).length""")
+                    if visible != (2 if kind == 'christmas' else 0) and kind != 'auto':
+                        raise RuntimeError(f"Seasonal decorations during {kind}: {visible}")
+                page.click("#testWeatherClear")
                 page.select_option("#visitDay", "7")
                 page.wait_for_function("() => document.querySelector('#machineTools').open")
         finally:
