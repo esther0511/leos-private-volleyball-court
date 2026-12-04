@@ -103,11 +103,12 @@ def check_page(browser, base, dev):
                 page.wait_for_function("""() => ['sceneState', 'itemsState', 'roamState']
                     .every(id => document.getElementById(id).textContent === '已載入')""")
                 for kind in ["cloud", "mist", "snow", "heavy", "blizzard", "aurora",
-                             "meteor", "shower", "christmas", "newyear", "clear", "auto"]:
+                             "meteor", "shower", "christmas", "newyear", "auto"]:
                     page.select_option("#seasonChoice", kind)
                     page.click("#seasonApply")
                     frame.wait_for_function("() => !!window.islandSeason")
                     frame.evaluate("vbWeatherStep(0.5)")
+                page.click("#testWeatherClear")
                 page.select_option("#visitDay", "7")
                 page.wait_for_function("() => document.querySelector('#machineTools').open")
         finally:
