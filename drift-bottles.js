@@ -794,7 +794,7 @@ const wet = [
     if (unpackTime !== null) return;
     const state = cabin.getState();
     for (const {model, key, rest} of deckPapers) {
-      model.visible = state.deckUnpacked && !state[key];
+      model.visible = state.deckUnpacked && !state.deckPicked[key];
       model.position.copy(rest);
       model.rotation.z = 0;
       model.scale.setScalar(1);

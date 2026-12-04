@@ -57,6 +57,10 @@ From 啟航前的 L`;
     letter: saved.letter === true,
     bag: saved.bag === true,
     deckUnpacked: saved.deckUnpacked ?? (saved.bag === true || saved.letter === true || saved.log === true),
+    deckPicked: {
+      letter: saved.deckPicked?.letter === true,
+      log: saved.deckPicked?.log === true
+    },
     unpackAnimationSeen: saved.unpackAnimationSeen === true,
     log: saved.log === true,
     letterOpened: saved.letterOpened === true,
@@ -371,20 +375,19 @@ document.head.append(boatHudStyle);
     if(description)r.append(el('p','',description));content.append(r);return r;
   };
   const tools = host => {const d=el('div','vb-tools');host.append(d);return d;};
+  const alreadyPicked = id => id === 'bag' ? state.bag : state.deckPicked[id];
   const picked = id => {
-  if (state[id] || (id !== 'bag' && !state.deckUnpacked)) return;
-
-  state[id] = true;
-
-  if (!persist()) {
-    state[id] = false;
-    return;
-  }
-
-  syncProps();
-  window.VBDriftBottles?.syncDeckPapers?.();
-  render();
-};
+    if (alreadyPicked(id)) return true;
+    if (id !== 'bag' && !state.deckUnpacked) return false;
+    const next = {...state, [id]:true};
+    if (id !== 'bag') next.deckPicked = {...state.deckPicked, [id]:true};
+    if (!persistState(next)) return false;
+    Object.assign(state, next);
+    syncProps();
+    window.VBDriftBottles?.syncDeckPapers?.();
+    render();
+    return true;
+  };
 
   function renderBoat() {
     hint('船艙裡留下了一些東西。');
@@ -394,9 +397,9 @@ document.head.append(boatHudStyle);
       ['log','航海日誌','裡面還有許多空白頁。','拿起日誌']
     ]) {
       if (id !== 'bag' && !state.deckUnpacked) continue;
-      const r=row(name, state[id] ? '已收進物品。' : desc);
+      const r=row(name, alreadyPicked(id) ? '已收進物品。' : desc);
       const wrap=tools(r);
-      wrap.append(button(state[id]?'已取得':verb,()=>picked(id),state[id]));
+      wrap.append(button(alreadyPicked(id)?'已取得':verb,()=>picked(id),alreadyPicked(id)));
     }
     if(state.bag){
       const wrap=tools(content);
@@ -724,11 +727,7 @@ document.head.append(boatHudStyle);
       return false;
     }
 
-    if (!state[id]) {
-      picked(id);
-    }
-
-    return state[id];
+    return picked(id);
   },
 
   // 直接閱讀船上原本的信件

@@ -143,12 +143,16 @@ def check_page(browser, base, dev):
                 click();
                 vbDriftStep(1.5);
                 const state = VBBoatCabin.getState();
-                if (!state.unpackAnimationSeen || paper.visible === state.letter ||
-                    journal.visible === state.log || document.querySelector('#vbBoatCabin').hidden)
+                if (!state.unpackAnimationSeen || !paper.visible ||
+                    !journal.visible || document.querySelector('#vbBoatCabin').hidden)
                     throw Error('Incorrect deck after unpacking');
                 VBBoatCabin.hide();
                 click();
                 if (document.querySelector('#vbBoatCabin').hidden) throw Error('Unexpected replay');
+                if (!VBBoatCabin.takeItem('letter') || paper.visible || !journal.visible)
+                    throw Error('Picking the letter must leave the journal on deck');
+                const saved = JSON.parse(vbStore.getItem('vb-boat-cabin-v1'));
+                if (!saved.deckPicked.letter || saved.deckPicked.log) throw Error('Incorrect saved deck');
             }""")
         finally:
             if errors:
