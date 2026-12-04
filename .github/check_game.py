@@ -152,13 +152,19 @@ def check_page(browser, base, dev):
                 if not frame.evaluate("""['letter','log'].every(k =>
                     VBBoatAccess.getObject().art.getObjectByName('deck-'+k).visible)"""):
                     raise RuntimeError("Papers disappeared after clicking the physical bag")
-                frame.evaluate("VBBoatCabin.resetPreviewDeck()")
+                frame.evaluate("""() => {
+                    worldExitSpecialView();
+                    VBBoatCabin.openBackpack();
+                    if (document.querySelector('#vbBagButton') || VBBoatCabin.isOpen() ||
+                        VBBoatCabin.openBackpackTab('journal')) throw Error('Backpack accessible ashore');
+                    VBBoatCabin.resetPreviewDeck();
+                }""")
             frame.evaluate("""() => {
                 VBBoatAccess.isSailing = () => true;
                 VBBoatCabin.takeItem('bag');
                 const paper = VBBoatAccess.getObject().art.getObjectByName('deck-letter');
                 const journal = VBBoatAccess.getObject().art.getObjectByName('deck-log');
-                const click = () => document.querySelector('#vbBagButton').click();
+                const click = () => VBBoatCabin.openBackpack();
                 if (paper.visible || journal.visible) throw Error('Papers visible before first opening');
                 click();
                 const start = paper.position.clone();

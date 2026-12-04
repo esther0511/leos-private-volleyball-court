@@ -193,21 +193,16 @@ function collectDriftBottle({
       width:min(242px,calc(100vw - 32px));padding:13px;user-select:none;-webkit-user-select:none;}
     #vbBoatCtrl .vb-boat-head, #vbBoatCabin .vb-boat-head, #vbGullPanel .vb-boat-head {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px;}
     #vbBoatCtrl .vb-boat-head strong, #vbBoatCabin .vb-boat-head strong, #vbGullPanel .vb-boat-head strong {font-size:15px;letter-spacing:.08em;}
-    #vbBoatCtrl button, #vbBoatCabin button, #vbGullPanel button, #vbBagButton {
+    #vbBoatCtrl button, #vbBoatCabin button, #vbGullPanel button {
       border:1px solid rgba(255,255,255,.34);border-radius:10px;background:rgba(255,255,255,.10);
       color:#fff;font:inherit;cursor:pointer;padding:9px;transition:background .18s ease,border-color .18s ease;
     }
-    #vbBoatCtrl button:hover, #vbBoatCabin button:hover, #vbGullPanel button:hover, #vbBagButton:hover {background:rgba(255,255,255,.19);}
-    #vbBoatCtrl button:focus-visible, #vbBoatCabin button:focus-visible, #vbGullPanel button:focus-visible, #vbBagButton:focus-visible {outline:2px solid #fff1c5;outline-offset:2px;}
+    #vbBoatCtrl button:hover, #vbBoatCabin button:hover, #vbGullPanel button:hover {background:rgba(255,255,255,.19);}
+    #vbBoatCtrl button:focus-visible, #vbBoatCabin button:focus-visible, #vbGullPanel button:focus-visible {outline:2px solid #fff1c5;outline-offset:2px;}
     #vbBoatCtrl [data-exit], #vbBoatCabin [data-close], #vbGullPanel [data-close] {display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:4px 10px;font-size:12px;font-weight:600;}
     #vbBoatCtrl [data-cabin] {display:block;width:100%;margin:0 0 9px;min-height:40px;font-weight:600;}
     #vbBoatCtrl .arrows {display:grid;grid-template-columns:repeat(3,44px);justify-content:center;gap:5px;margin:0;}
     #vbBoatCtrl .arrows button {height:40px;padding:0;font-size:21px;font-weight:600;}
-    #vbBagButton {position:fixed;z-index:18;top:calc(19px + env(safe-area-inset-top,0px));
-      right:calc(82px + env(safe-area-inset-right,0px));height:43px;min-width:53px;padding:6px 9px;
-      border-radius:999px;border-color:rgba(255,255,255,.52);background:rgba(29,42,80,.26);
-      backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:600 13px system-ui,'PingFang TC',sans-serif;}
-    #vbBagButton[hidden] {display:none!important;}
     #vbBoatCabin {position:fixed;z-index:19;left:min(66.5%,calc(100% - 192px));top:54%;
       transform:translate(-50%,-50%);width:min(352px,calc(100vw - 32px));
       max-height:min(72dvh,calc(92dvh - 134px),660px);overflow-y:auto;padding:15px;user-select:text;-webkit-user-select:text;}
@@ -243,7 +238,6 @@ function collectDriftBottle({
       #vbBoatCtrl .arrows {grid-template-columns:repeat(3,40px);}
       #vbBoatCtrl .arrows button {height:38px;}
       #vbBoatCabin {left:50%;top:52%;max-height:calc(96dvh - 224px);}
-      #vbBagButton {right:calc(80px + env(safe-area-inset-right,0px));}
     }
   `;
   document.head.append(css);
@@ -324,13 +318,6 @@ document.head.append(boatHudStyle);
   cabinButton.textContent = '查看船上物品';
   controls.insertBefore(cabinButton, arrows);
 
-  const bagButton = document.createElement('button');
-  bagButton.id = 'vbBagButton';
-  bagButton.type = 'button';
-  bagButton.textContent = '防水背包';
-  bagButton.setAttribute('aria-label', '打開防水背包');
-  bagButton.hidden = !state.bag;
-  document.body.append(bagButton);
 
   const panel = document.createElement('section');
   panel.id = 'vbBoatCabin';panel.hidden = true;
@@ -363,7 +350,6 @@ document.head.append(boatHudStyle);
     if (id !== 'bag') next.deckPicked = {...state.deckPicked, [id]:true};
     if (!persistState(next)) return false;
     Object.assign(state, next);
-    bagButton.hidden = !state.bag;
     window.VBDriftBottles?.syncDeckPapers?.();
     render();
     return true;
@@ -512,7 +498,6 @@ document.head.append(boatHudStyle);
     bottles: '<g transform="rotate(38 12 12)"><path fill="#c9eef2" fill-opacity=".65" stroke="#c9eef2" d="M10 4h4v4l2.5 2v10q-4.5 2-9 0V10L10 8z"/><path fill="#ffefcf" d="M10 11h3v8h-3z"/><path fill="#cba47b" stroke="#856647" stroke-width=".7" d="M9.7 1.5h4.6v3.2H9.7z"/></g>'
   };
   function renderBag() {
-    hint('這些物品可以帶離小帆船，隨時回來查看。');
     const tabs=el('div','vb-tabs');tabs.setAttribute('role','tablist');
     for (const [id,name] of [['letters','信件'],['journal','日誌'],['sheets','紙張'],['bottles','瓶子']]) {
       const b=button(name,()=>{tab=id;render();});b.setAttribute('role','tab');b.setAttribute('aria-selected',String(tab===id));
@@ -624,7 +609,7 @@ document.head.append(boatHudStyle);
   function close() {panel.hidden=true;}
   let unpacking = false;
   function open(which='bag', sound='bag-zipper', requestedTab='letters') {
-    if(which==='boat' && !access.isSailing())return;
+    if (!access.isSailing()) return;
     if(which==='bag' && !state.bag)return;
     if (unpacking) return;
     if(which==='bag') playItemSound(sound);
@@ -633,7 +618,7 @@ document.head.append(boatHudStyle);
       if(access.isSailing())access.pauseControls?.();
       render();panel.hidden=false;placeBesideBoat();
     };
-    if (which === 'bag' && access.isSailing() && !state.deckUnpacked &&
+    if (which === 'bag' && !state.deckUnpacked &&
         window.VBDriftBottles?.unpackDeckPapers) {
       close();
       access.pauseControls?.();
@@ -655,10 +640,6 @@ document.head.append(boatHudStyle);
     if(!panel.hidden){close();return;}
     open('boat');
   });
-  bagButton.addEventListener('click',()=>{
-    if(!panel.hidden){close();return;}
-    open('bag');
-  });
   panel.querySelector('[data-close]').addEventListener('click',close);
   exitButton.addEventListener('click',close);
   // 船艙打開後，鍵盤不會同時控制帆船或觸發其他球場操作。
@@ -672,12 +653,6 @@ document.head.append(boatHudStyle);
       e.stopImmediatePropagation();
     }
   },true);
-  // 離開特殊視角時若船艙還開著，收起面板；背包在陸地開啟不受影響。
-  const observer=new MutationObserver(()=>{
-    if(controls.style.display==='none' && view==='boat')close();
-  });
-  observer.observe(controls,{attributes:true,attributeFilter:['style']});
-
   // 公開接口保留原始方法；後續漂流瓶可以直接與同一份存檔接軌。
   window.VBBoatCabin = {
   placeBesideObject,
@@ -717,7 +692,7 @@ document.head.append(boatHudStyle);
 
   // 直接打開背包內指定分類
   openBackpackTab: (name = 'letters') => {
-    if (!state.bag) return false;
+    if (!access.isSailing() || !state.bag) return false;
 
     const section = ['letters','journal','sheets','bottles'].includes(name) ? name : 'letters';
     open('bag', section === 'journal' ? 'paper-turn' : 'bag-zipper', section);
@@ -735,7 +710,7 @@ document.head.append(boatHudStyle);
 
   // 直接閱讀船上原本的信件
   openBoatLetter: () => {
-    if (!state.letter) return false;
+    if (!access.isSailing() || !state.letter) return false;
 
     if (!state.letterOpened) {
       state.letterOpened = true;
