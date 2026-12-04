@@ -40,7 +40,6 @@
   .item-tools[open] > :not(summary) + * { margin-top: var(--control-gap); }
   .item-tools summary { cursor: pointer; font-size: 14px; font-weight: 600; min-height: 44px; padding-block: 12px; }
   .item-tools[open] > summary { color: var(--gold); }
-  #timeButtons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   label { display: block; color: var(--muted); font-size: var(--caption-size); font-weight: 600; }
   .item-tools[open] > label + select { margin-top: 4px; }
   section > label { margin-top: 6px; margin-bottom: -8px; }
