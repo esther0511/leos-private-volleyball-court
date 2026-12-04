@@ -60,10 +60,6 @@ From 啟航前的 L`;
     // introduction once while retaining all journal and letter contents.
     deckUnpacked: saved.deckPlacementVersion === 1 && saved.deckUnpacked === true,
     deckPlacementVersion: 1,
-    deckPicked: {
-      letter: saved.deckPlacementVersion === 1 && saved.deckPicked?.letter === true,
-      log: saved.deckPlacementVersion === 1 && saved.deckPicked?.log === true
-    },
     log: saved.log === true,
     letterOpened: saved.letterOpened === true,
     entries,
@@ -312,11 +308,7 @@ document.head.append(boatHudStyle);
   controls.prepend(head);
   exitButton.textContent = '離船 ×';
   exitButton.setAttribute('aria-label', '返回球場');
-  const cabinButton = document.createElement('button');
-  cabinButton.type = 'button';
-  cabinButton.dataset.cabin = '1';
-  cabinButton.textContent = '查看船上物品';
-  controls.insertBefore(cabinButton, arrows);
+
 
 
   const panel = document.createElement('section');
@@ -327,7 +319,7 @@ document.head.append(boatHudStyle);
   document.body.append(panel);
   const content = panel.querySelector('[data-content]');
   const title = panel.querySelector('[data-title]');
-  let view = 'boat', tab = 'letters', entryIndex = 0;
+  let view = 'bag', tab = 'bottles', entryIndex = 0;
   let seenSailing = false;
   const button = (text, fn, disabled=false) => {
     const b=document.createElement('button');b.type='button';b.textContent=text;b.disabled=disabled;
@@ -342,35 +334,13 @@ document.head.append(boatHudStyle);
     if(description)r.append(el('p','',description));content.append(r);return r;
   };
   const tools = host => {const d=el('div','vb-tools');host.append(d);return d;};
-  const alreadyPicked = id => id === 'bag' ? state.bag : state.deckPicked[id];
-  const picked = id => {
-    if (alreadyPicked(id)) return true;
-    if (id !== 'bag' && !state.deckUnpacked) return false;
+  function picked(id) {
+    if (!access.isSailing() || (id !== 'bag' && !state.deckUnpacked)) return false;
+    if (state[id]) return true;
     const next = {...state, [id]:true};
-    if (id !== 'bag') next.deckPicked = {...state.deckPicked, [id]:true};
     if (!persistState(next)) return false;
     Object.assign(state, next);
-    window.VBDriftBottles?.syncDeckPapers?.();
-    render();
     return true;
-  };
-
-  function renderBoat() {
-    hint('船艙裡留下了一些東西。');
-    for (const [id,name,desc,verb] of [
-      ['letter','一封信','一封還未拆開的信。','收起信封'],
-      ['bag','背包','可以裝信紙、空白紙和日後撿到的瓶子。','拿起背包'],
-      ['log','航海日誌','裡面還有許多空白頁。','拿起日誌']
-    ]) {
-      if (id !== 'bag' && !state.deckUnpacked) continue;
-      const r=row(name, alreadyPicked(id) ? '已收進物品。' : desc);
-      const wrap=tools(r);
-      wrap.append(button(alreadyPicked(id)?'已取得':verb,()=>picked(id),alreadyPicked(id)));
-    }
-    if(state.bag){
-      const wrap=tools(content);
-      wrap.append(button('打開背包',()=>open('bag')));
-    }
   }
   function renderLetters() {
     if(state.letter){
@@ -390,13 +360,13 @@ document.head.append(boatHudStyle);
   function renderFirstLetter() {
     const r=row('船上找到的信','');
     r.append(el('div','vb-paper',FIRST_LETTER_TEXT));
-    tools(r).append(button('返回信件',()=>{view='bag';tab='letters';render();}));
+    tools(r).append(button('返回信件',()=>{view='letters';tab='letters';render();}));
   }
   function renderFoundLetter() {
     const letter=state.letters.find(l=>l.id===panel.dataset.letterId);
     const r=row(letter?.sender || '一封信','');
     r.append(el('div','vb-paper',letter?.text || ''));
-    tools(r).append(button('返回信件',()=>{view='bag';tab='letters';render();}));
+    tools(r).append(button('返回信件',()=>{view='letters';tab='letters';render();}));
   }
   function renderJournal() {
     if(!state.log){hint('航海日誌還留在船上。');return;}
@@ -427,9 +397,8 @@ document.head.append(boatHudStyle);
     turn.append(button('上一頁',()=>{playItemSound('paper-turn');entryIndex++;render();},entryIndex>=state.entries.length-1));
     turn.append(button('下一頁',()=>{playItemSound('paper-turn');entryIndex--;render();},entryIndex===0));
   }
-  function packSheet(sheet) {
-    const empty = state.bottles.find(b => !b.text);
-    if (!empty || !sheet.text.trim() || !state.sheets.includes(sheet)) return;
+  function packSheet(sheet, empty) {
+    if (!state.bottles.includes(empty) || empty.text || !sheet.text.trim() || !state.sheets.includes(sheet)) return;
     const next = { ...state,
       sheets: state.sheets.filter(s => s !== sheet),
       bottles: state.bottles.map(b => b === empty ? { ...b, text: sheet.text } : b)
@@ -461,17 +430,12 @@ document.head.append(boatHudStyle);
       box.placeholder='想寫給誰，或單純留下什麼……';
       box.setAttribute('aria-label','紙張文字');
       r.append(box);
-      const empty = state.bottles.some(b => !b.text);
-      const pack = button('放入空瓶', () => packSheet(sheet), !empty || !sheet.text.trim());
-      tools(r).append(pack);
-      if (!empty) r.append(el('p','vb-hint','先從海上撿一個漂流瓶。收藏瓶中信後，也會得到空瓶。'));
       const status = el('p','vb-hint','');
       status.setAttribute('role','status');
       r.append(status);
       box.addEventListener('input', () => {
         sheet.text = box.value;
         status.textContent = persist() ? '' : '文字尚未儲存，請先複製備份。';
-        pack.disabled = !empty || !sheet.text.trim();
       });
     }
   }
@@ -480,7 +444,13 @@ document.head.append(boatHudStyle);
     for (const [i, bottle] of state.bottles.entries()) {
       const r = row(`瓶子 ${i+1}`, bottle.text ? '已裝入紙條' : '空瓶');
       if (!bottle.text) {
-        tools(r).append(button('選擇紙張', () => { tab='sheets'; render(); }));
+        tools(r).append(button('選擇紙張', () => {
+          const choices = tools(r);
+          const sheets = state.sheets.filter(sheet => sheet.text.trim());
+          if (!sheets.length) choices.append(el('p','vb-hint','先在航海日誌裡寫好一張紙條。'));
+          for (const sheet of sheets) choices.append(button(sheet.text.slice(0,36), () => packSheet(sheet, bottle)));
+          r.querySelector('button').disabled = true;
+        }));
         continue;
       }
       r.append(el('div','vb-paper',bottle.text));
@@ -497,9 +467,12 @@ document.head.append(boatHudStyle);
     sheets: '<path fill="#f9f1df" stroke="#9a8970" d="M5 2h11l4 4v15L5 22z"/><path fill="#d5c5a8" d="M16 2v5l4-1z"/>',
     bottles: '<g transform="rotate(38 12 12)"><path fill="#c9eef2" fill-opacity=".65" stroke="#c9eef2" d="M10 4h4v4l2.5 2v10q-4.5 2-9 0V10L10 8z"/><path fill="#ffefcf" d="M10 11h3v8h-3z"/><path fill="#cba47b" stroke="#856647" stroke-width=".7" d="M9.7 1.5h4.6v3.2H9.7z"/></g>'
   };
-  function renderBag() {
+  function renderSections() {
     const tabs=el('div','vb-tabs');tabs.setAttribute('role','tablist');
-    for (const [id,name] of [['letters','信件'],['journal','日誌'],['sheets','紙張'],['bottles','瓶子']]) {
+    const sections = view === 'journal' ? [['journal','日誌'],['sheets','紙張']] :
+      view === 'letters' ? [['letters','信件']] : [['bottles','瓶子']];
+    tabs.style.gridTemplateColumns = 'repeat(' + sections.length + ',minmax(0,1fr))';
+    for (const [id,name] of sections) {
       const b=button(name,()=>{tab=id;render();});b.setAttribute('role','tab');b.setAttribute('aria-selected',String(tab===id));
       const icon = document.createElement('img');
       icon.alt = '';
@@ -518,9 +491,8 @@ document.head.append(boatHudStyle);
   }
   function render() {
     content.replaceChildren();
-    title.textContent=view==='boat'?'船上物品':view==='bag'?'防水背包':'閱讀信件';
-    if(view==='boat')renderBoat();
-    else if(view==='bag')renderBag();
+    title.textContent=view==='journal'?'航海日誌':view==='bag'?'防水背包':'信件';
+    if(['bag','letters','journal'].includes(view))renderSections();
     else if(view==='letter')renderFirstLetter();
     else renderFoundLetter();
   }
@@ -608,11 +580,11 @@ document.head.append(boatHudStyle);
   };
   function close() {panel.hidden=true;}
   let unpacking = false;
-  function open(which='bag', sound='bag-zipper', requestedTab='letters') {
+  function open(which='bag', sound='bag-zipper', requestedTab='bottles') {
     if (!access.isSailing()) return;
     if(which==='bag' && !state.bag)return;
     if (unpacking) return;
-    if(which==='bag') playItemSound(sound);
+    playItemSound(sound);
     const showPanel = () => {
       view=which;tab=requestedTab;
       if(access.isSailing())access.pauseControls?.();
@@ -635,11 +607,6 @@ document.head.append(boatHudStyle);
     }
     showPanel();
   }
-  cabinButton.addEventListener('click',()=>{
-    if(!access.isSailing())return;
-    if(!panel.hidden){close();return;}
-    open('boat');
-  });
   panel.querySelector('[data-close]').addEventListener('click',close);
   exitButton.addEventListener('click',close);
   // 船艙打開後，鍵盤不會同時控制帆船或觸發其他球場操作。
@@ -678,25 +645,18 @@ document.head.append(boatHudStyle);
   resetPreviewDeck() {
     if (!VB_IS_DEV) return;
     state.deckUnpacked = false;
-    state.deckPicked = {letter:false, log:false};
     persist();
     close();
     window.VBDriftBottles?.syncDeckPapers();
   },
 
-  show: () => open('boat'),
 
   hide: close,
 
   openBackpack: () => open('bag'),
 
-  // 直接打開背包內指定分類
-  openBackpackTab: (name = 'letters') => {
-    if (!access.isSailing() || !state.bag) return false;
-
-    const section = ['letters','journal','sheets','bottles'].includes(name) ? name : 'letters';
-    open('bag', section === 'journal' ? 'paper-turn' : 'bag-zipper', section);
-    return true;
+  openJournal: () => {
+    if (state.deckUnpacked && state.log) open('journal', 'paper-turn', 'journal');
   },
 
   // 點擊船上的實體物件時取得物品
@@ -710,17 +670,14 @@ document.head.append(boatHudStyle);
 
   // 直接閱讀船上原本的信件
   openBoatLetter: () => {
-    if (!access.isSailing() || !state.letter) return false;
+    if (!access.isSailing() || !state.deckUnpacked || !state.letter) return false;
 
     if (!state.letterOpened) {
       state.letterOpened = true;
       persist();
     }
 
-    open('boat');
-    playItemSound('paper-turn');
-    view = 'letter';
-    render();
+    open('letter', 'paper-turn', 'letters');
 
     return true;
   },

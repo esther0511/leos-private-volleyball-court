@@ -767,7 +767,7 @@ const wet = [
       if (!cabin.takeItem('log')) return notify('日誌未能儲存，請再試一次。');
 
       if (cabin.getState().bag) {
-        cabin.openBackpackTab?.('journal');
+        cabin.openJournal();
       } else {
         notify(
           '航海日誌已取得。先拿起防水背包即可翻閱。'
@@ -794,8 +794,8 @@ const wet = [
   function syncDeckPapers() {
     if (unpackTime !== null) return;
     const state = cabin.getState();
-    for (const {model, key, rest} of deckPapers) {
-      model.visible = state.deckUnpacked && !state.deckPicked[key];
+    for (const {model, rest} of deckPapers) {
+      model.visible = state.deckUnpacked;
       model.position.copy(rest);
       model.rotation.z = 0;
       model.scale.setScalar(1);
