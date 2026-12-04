@@ -185,7 +185,9 @@ def check_page(browser, base, dev):
                 for (let i=0; i<2; i++) {
                     if (!VBBoatCabin.takeItem('letter') || !VBBoatCabin.openBoatLetter()) throw Error('Letter inaccessible');
                     const panel = document.querySelector('#vbBoatCabin');
-                    if (!panel.querySelector('.vb-paper')?.textContent.includes('給返航後的我') ||
+                    if (panel.querySelector('[data-title]').textContent !== '一封有點潮濕的信' ||
+                        panel.textContent.includes('船上找到的信') ||
+                        !panel.querySelector('.vb-paper')?.textContent.includes('給返航後的我') ||
                         panel.querySelectorAll('button').length !== 1 || tabs())
                         throw Error('Envelope should show only the original letter and close button');
                     panel.querySelector('[data-close]').click();
