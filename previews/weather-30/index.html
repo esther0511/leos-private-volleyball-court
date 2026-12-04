@@ -4137,7 +4137,7 @@ let lastImpactTime = 0;
 const weatherSoundLevel = 0.9;
 const itemSoundLevels = {
   'cat-meow': .62, 'tree-rustle': .30, 'bottle-splash': .52,
-  'bag-zipper': .48, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58,
+  'bag-zipper': .384, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58,
   'champagne-pour': .17, 'weather-thunder': .40 * weatherSoundLevel, 'rainbow-touch': .19 * weatherSoundLevel
 };
 const itemBuffers = new Map();
@@ -5501,11 +5501,11 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <!-- 第四階段：場邊物件 -->
 <script src="./cat-model.js"></script>
 <script src="./world-items.js"></script>
-<script src="./boat-cabin.js"></script>
-<script src="./drift-bottles.js"></script>
+<script src="./boat-cabin.js?v=deck-library"></script>
+<script src="./drift-bottles.js?v=deck-library"></script>
 <script src="./seabird.js"></script>
 <script src="./roam-controls.js"></script>
-<script src="./island-season.js?v=snow-mask-2"></script>
+<script src="./island-season.js?v=snow-drifts-3"></script>
 <script src="./weather-system.js"></script>
 </body>
 </html>

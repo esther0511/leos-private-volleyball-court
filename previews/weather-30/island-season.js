@@ -30,10 +30,10 @@
             '#include <begin_vertex>\n snowPos=(modelMatrix*vec4(position,1.)).xyz; snowUp=inverseTransformDirection(normalMatrix*normal,viewMatrix).y;');
           shader.fragmentShader='varying vec3 snowPos; varying float snowUp; uniform float islandCover,peakBias;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             vec2 p=snowPos.xz;
-            float drift=.48+.20*sin(p.x*.39+sin(p.y*.37))+.16*cos(p.y*.61+p.x*.17)+.10*sin(dot(p,vec2(.91,-.65)))+.045*cos(p.x*2.7+p.y*1.8);
+            float drift=.48+.26*sin(p.x*.14+sin(p.y*.12))+.20*cos(p.y*.21+p.x*.07);
             float slope=clamp(snowUp,0.,1.);
             float limit=drift+(1.-slope)*.48-peakBias*max(0.,snowPos.y);
-            float islandSnowMask=smoothstep(limit-.012,limit+.012,islandCover)*smoothstep(.025,.06,islandCover)*smoothstep(.10,.35,slope);
+            float islandSnowMask=smoothstep(limit-.024,limit+.024,islandCover)*smoothstep(.025,.06,islandCover)*smoothstep(.10,.35,slope);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.96,.985),islandSnowMask);`);
         };
         material.customProgramCacheKey=()=> 'island-snow-v1';
@@ -142,8 +142,7 @@
   let trackIndex=0,lastX=Infinity,lastZ=Infinity;
   // Same ground drift as the shader, so bare patches produce no tracks or powder.
   function snowOnGround(x,z){
-    const drift=.48+.20*Math.sin(x*.39+Math.sin(z*.37))+.16*Math.cos(z*.61+x*.17)
-      +.10*Math.sin(x*.91-z*.65)+.045*Math.cos(x*2.7+z*1.8);
+    const drift=.48+.26*Math.sin(x*.14+Math.sin(z*.12))+.20*Math.cos(z*.21+x*.07);
     return version.value>.06 && version.value>drift;
   }
   function paw(x,z,dx,dz){

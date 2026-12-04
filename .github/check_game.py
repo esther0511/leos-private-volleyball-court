@@ -155,8 +155,8 @@ def check_page(browser, base, dev):
                 frame.evaluate("""() => {
                     worldExitSpecialView();
                     VBBoatCabin.openBackpack();
-                    if (document.querySelector('#vbBagButton') || VBBoatCabin.isOpen() ||
-                        VBBoatCabin.openBackpackTab('journal')) throw Error('Backpack accessible ashore');
+                    VBBoatCabin.openJournal();
+                    if (document.querySelector('#vbBagButton,[data-cabin]') || VBBoatCabin.isOpen()) throw Error('Backpack accessible ashore');
                     VBBoatCabin.resetPreviewDeck();
                 }""")
             frame.evaluate("""() => {
@@ -180,17 +180,26 @@ def check_page(browser, base, dev):
                 VBBoatCabin.hide();
                 click();
                 if (document.querySelector('#vbBoatCabin').hidden) throw Error('Unexpected replay');
-                if (!VBBoatCabin.takeItem('letter') || paper.visible || !journal.visible)
-                    throw Error('Picking the letter must leave the journal on deck');
-                const saved = JSON.parse(vbStore.getItem('vb-boat-cabin-v1'));
-                if (!saved.deckPicked.letter || saved.deckPicked.log) throw Error('Incorrect saved deck');
+                const tabs = () => [...document.querySelectorAll('#vbBoatCabin [role=tab]')].map(b=>b.textContent).join(',');
+                if (tabs() !== '瓶子') throw Error('Backpack must only show bottles');
+                for (let i=0; i<2; i++) {
+                    if (!VBBoatCabin.takeItem('letter') || !VBBoatCabin.openBoatLetter()) throw Error('Letter inaccessible');
+                    document.querySelector('#vbBoatCabin [data-content] button').click();
+                    if (tabs() !== '信件') throw Error('Incorrect letter panel');
+                    VBBoatCabin.takeItem('log');
+                    VBBoatCabin.openJournal();
+                    if (tabs() !== '日誌,紙張') throw Error('Incorrect journal panel');
+                    document.querySelectorAll('#vbBoatCabin [role=tab]')[1].click();
+                    if (!paper.visible || !journal.visible) throw Error('Reading removed a deck item');
+                }
+                VBBoatCabin.openBackpack();
             }""")
             if not dev:
                 page.set_viewport_size({"width": 320, "height": 640})
                 tabs = "#vbBoatCabin .vb-tabs"
                 frame.wait_for_function("""sel => {
                     const buttons = [...document.querySelectorAll(sel + ' button')];
-                    return buttons.length === 4 && buttons.every(b => {
+                    return buttons.length === 1 && buttons.every(b => {
                         const img = b.firstElementChild;
                         return img?.naturalWidth > 0 && img.alt === '' &&
                             b.scrollWidth <= b.clientWidth + 1;
