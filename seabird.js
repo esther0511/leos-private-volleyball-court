@@ -8,7 +8,7 @@
   function saveMock(rows) { vbStore.setItem(key, JSON.stringify(rows)); return rows; }
   let clientPromise;
   async function client(admin=false) {
-    if (!config.url || !config.publishableKey) throw Error('海鳥的雲端收信匣尚未設定。');
+    if (!config.url || !config.publishableKey) throw Error('Mr.Reply 的雲端收信匣尚未設定。');
     if (!clientPromise) clientPromise = import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm')
       .then(({createClient})=>createClient(config.url,config.publishableKey,{auth:{
         storageKey:admin?'vb-gull-creator-auth':'vb-gull-player-auth',detectSessionInUrl:false
@@ -59,7 +59,7 @@
       const v=version,rows=await manage();
       if(v!==version)return;
       list.replaceChildren();
-      list.append(element('p',mode.value==='mock'?'海鳥：'+game().VBGull.status(): '信件依寄送時間排列'));
+      list.append(element('p',mode.value==='mock'?'Mr.Reply：'+game().VBGull.status(): '信件依寄送時間排列'));
       button(list,showArchived?'查看收信匣':'查看封存',()=>{showArchived=!showArchived;return refresh();},report);
       const visible=rows.filter(r=>!r.deleted && !!r.archived===showArchived);
       if(!visible.length)list.append(element('p','目前沒有信件。'));
@@ -83,7 +83,7 @@
     async function setup(){
       version++;api=null;root.replaceChildren(actions,list,msg);actions.replaceChildren();list.replaceChildren();report('');
       if(mode.value==='mock'){
-        for(const [name,cmd] of [['召喚海鳥／測試降落','summon'],['召喚海鳥到船首','boat'],['測試紙條交付','paper'],['測試領取回信','interact'],['模擬下一次傳送失敗','fail'],['重新載入測試球場','reload']])
+        for(const [name,cmd] of [['召喚 Mr.Reply／測試降落','summon'],['召喚 Mr.Reply 到船首','boat'],['測試紙條交付','paper'],['測試領取回信','interact'],['模擬下一次傳送失敗','fail'],['重新載入測試球場','reload']])
           button(actions,name,async()=>{if(cmd==='reload'){document.getElementById('preview').contentWindow.location.reload();return;}
             if(cmd==='summon'||cmd==='boat')document.getElementById('visitDay').value='31';
             await game().VBGull.dev.test(cmd);await refresh();},report);
@@ -131,7 +131,7 @@
     if(op==='send'){
       if(failNext){failNext=false;throw Error('海風中斷了傳送，紙條仍在日誌裡，可以再試一次。');}
       if(!items.some(x=>x.paper_id===paper)){
-        if(items.some(x=>x.phase!=='done'))throw Error('海鳥正在送信。');
+        if(items.some(x=>x.phase!=='done'))throw Error('Mr.Reply 正在送信。');
         items.unshift({id:crypto.randomUUID(),paper_id:paper,body:content,sent_at:new Date().toISOString(),phase:'waiting',reply:'',progress:'尚未處理',claimed:false});
       }
     }
@@ -251,13 +251,13 @@
 
   const panel=element('section');
   panel.id='vbGullPanel';panel.hidden=true;panel.setAttribute('aria-labelledby','vbGullTitle');
-  const header=element('header'),title=element('strong','MR. Reply');
+  const header=element('header'),title=element('strong','Mr.Reply');
   header.className='vb-boat-head';title.id='vbGullTitle';header.append(title);
   const content=element('div'),note=element('p');
   content.className='gull-actions';note.setAttribute('role','status');
   const report=t=>{note.textContent=t;};
   const close=button(header,'×',()=>{panel.hidden=true;},report);
-  close.dataset.close='';close.setAttribute('aria-label','關閉 MR. Reply 面板');
+  close.dataset.close='';close.setAttribute('aria-label','關閉 Mr.Reply 面板');
   panel.append(header,content,note);document.body.append(panel);
   // 固定停棲姿態的包圍範圍，眨眼、轉頭時面板不會晃動。
   const perchCorners = Array.from({length:8}, (_, i) => new T3.Vector3(
@@ -283,7 +283,7 @@
         button(content,'收藏回信',async()=>{
           if(busy||syncBusy)return;busy=true;
           try{
-            if(!cabin.keepCourierReply('gull-'+r.id,r.reply))throw Error('背包未能儲存，海鳥會保留回信。');
+            if(!cabin.keepCourierReply('gull-'+r.id,r.reply))throw Error('背包未能儲存，Mr.Reply 會保留回信。');
             rows=await player('claim','','',r.id);reconcile();panel.hidden=true;
           }finally{busy=false;}
         },report);
@@ -297,7 +297,7 @@
     if(!mock&&!api)return authenticate(content,false,async c=>{api=c;await sync();if(!synced)throw Error('無法連線，請稍後重試。');if(!active())return choosePaper();panel.hidden=true;},report);
     await sync();
     if(active()){panel.hidden=true;return;}
-    content.replaceChildren(element('p','選一張自己寫的紙條，交給海鳥。'));
+    content.replaceChildren(element('p','選一張自己寫的紙條，交給 Mr.Reply。'));
     const sheets=cabin.courierSheets().filter(s=>!rows.some(r=>r.paper_id===s.id));
     if(!sheets.length)content.append(element('p','先從航海日誌取出一張空白紙，寫好後再來。'));
     for(const s of sheets)button(content,s.text.slice(0,36),()=>{
@@ -306,7 +306,7 @@
     },report);
   }
   async function send(s){
-    if(busy || syncBusy)throw Error('正在確認海鳥狀態，請稍候。');
+    if(busy || syncBusy)throw Error('正在確認 Mr.Reply 狀態，請稍候。');
     if(!['idle','empty'].includes(state)||!cabin.courierSheets().some(p=>p.id===s.id && p.text===s.text))throw Error('紙張已變更，請重新選取。');
     busy=true;
     try{
@@ -400,9 +400,9 @@
   }
   async function test(cmd){
     if(cmd==='fail'){failNext=true;return;}
-    if(cmd==='interact'){if(!['idle','empty','reply'].includes(state))throw Error('海鳥尚未停穩。');promptBird();return;}
+    if(cmd==='interact'){if(!['idle','empty','reply'].includes(state))throw Error('Mr.Reply 尚未停穩。');promptBird();return;}
     if(cmd==='paper'){
-      if(!['idle','empty','reply'].includes(state))throw Error('請先召喚海鳥，等牠停在岩石上。');
+      if(!['idle','empty','reply'].includes(state))throw Error('請先召喚 Mr.Reply，等牠停在岩石上。');
       if(state!=='reply' && !cabin.courierSheets().some(s=>!readMock().some(r=>r.paper_id===s.id)))cabin.createGullTestSheet();
       promptBird();return;
     }
