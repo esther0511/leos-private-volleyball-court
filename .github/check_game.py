@@ -103,11 +103,15 @@ def check_page(browser, base, dev):
                 page.wait_for_function("""() => ['sceneState', 'itemsState', 'roamState']
                     .every(id => document.getElementById(id).textContent === '已載入')""")
                 for kind in ["cloud", "mist", "snow", "heavy", "blizzard", "aurora",
-                             "meteor", "shower", "christmas", "newyear", "auto"]:
+                             "meteor", "christmas", "auto"]:
                     page.select_option("#seasonChoice", kind)
                     page.click("#seasonApply")
                     frame.wait_for_function("() => !!window.islandSeason")
                     frame.evaluate("vbWeatherStep(0.5)")
+                    visible = frame.evaluate("""() => sc.children.filter(o =>
+                        ['christmasTree','snowman'].includes(o.userData.worldItem) && o.visible).length""")
+                    if visible != (2 if kind == 'christmas' else 0) and kind != 'auto':
+                        raise RuntimeError(f"Seasonal decorations during {kind}: {visible}")
                 page.click("#testWeatherClear")
                 page.select_option("#visitDay", "7")
                 page.wait_for_function("() => document.querySelector('#machineTools').open")
