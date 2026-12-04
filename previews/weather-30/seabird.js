@@ -297,9 +297,8 @@
     if(!mock&&!api)return authenticate(content,false,async c=>{api=c;await sync();if(!synced)throw Error('無法連線，請稍後重試。');if(!active())return choosePaper();panel.hidden=true;},report);
     await sync();
     if(active()){panel.hidden=true;return;}
-    content.replaceChildren(element('p','選一張自己寫的紙條，交給 Mr.Reply。'));
+    content.replaceChildren(element('p','找一張紙，寫上你的願望或想法，交給Mr.Reply，或許他能帶回令你滿意的回覆'));
     const sheets=cabin.courierSheets().filter(s=>!rows.some(r=>r.paper_id===s.id));
-    if(!sheets.length)content.append(element('p','先從航海日誌取出一張空白紙，寫好後再來。'));
     for(const s of sheets)button(content,s.text.slice(0,36),()=>{
       content.replaceChildren(element('p',s.text),element('p','確認後，這一張紙條會傳送給遊戲創作者。'));
       button(content,'確認交付',()=>send(s),report);button(content,'重選',choosePaper,report);
