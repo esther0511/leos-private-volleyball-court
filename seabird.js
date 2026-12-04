@@ -275,7 +275,7 @@
   };
   function open(){panel.hidden=false;content.replaceChildren();report('');placePanel();}
   function promptBird(){
-    if(busy)return;open();
+    if(busy)return;window.courtCounts?.touch('gull');open();
     if(state==='reply'){
       const r=active();if(!r)return;
       button(content,'取下紙卷',()=>{
@@ -299,6 +299,7 @@
     if(active()){panel.hidden=true;return;}
     content.replaceChildren(element('p','找一張紙，寫上你的願望或想法，交給Mr.Reply，或許他能帶回令你滿意的回覆'));
     const sheets=cabin.courierSheets().filter(s=>!rows.some(r=>r.paper_id===s.id));
+    if(sheets.length) window.courtCounts?.mark('delivery',1);
     for(const s of sheets)button(content,s.text.slice(0,36),()=>{
       content.replaceChildren(element('p',s.text),element('p','確認後，這一張紙條會傳送給遊戲創作者。'));
       button(content,'確認交付',()=>send(s),report);button(content,'重選',choosePaper,report);
@@ -313,6 +314,7 @@
       const copies={...local.copies,[s.id]:s.text};remember({copies});
       rows=await player('send',s.id,s.text);
       const ack=active();if(!ack || ack.paper_id!==s.id || ack.phase!=='waiting'){reconcile();throw Error('請重新確認信件狀態。');}
+      window.courtCounts?.touch('delivery');
       setState('pickup');
     }finally{busy=false;}
   }
@@ -422,6 +424,7 @@
     }
   }
   if(mock && local.summoned)forced=true;
+  window.courtCounts?.watch('gull', () => window.VBGull.hitTarget());
   window.VBGull={step,hitTarget:()=>root.visible && ['idle','empty','reply'].includes(state)?hit:null,status:()=>statusNames[state]||state,
     // Story authors own the actor, prop and collection callback; never mutate courier mail.
     createStoryBird(){const actor=makeBird();return {...actor,

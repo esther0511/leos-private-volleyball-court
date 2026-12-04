@@ -555,7 +555,7 @@ const netG=new T3.PlaneGeometry(9.9,1,30,6);netG.rotateY(PI/2);
 const net=new T3.Mesh(netG,new T3.MeshBasicMaterial({map:netTex,transparent:true,side:T3.DoubleSide,alphaTest:.1}));net.position.set(0,1.93,0);sc.add(net);
 const netBase=Float32Array.from(netG.attributes.position.array);let netAmp=0;
 const tape=new T3.Mesh(new T3.BoxGeometry(.06,.09,9.9),L(0xffffff));tape.position.set(0,2.39,0);sc.add(tape);
-const swayNet=()=>{netAmp=.28;sfxNet()};net.userData.act=swayNet;hitList.push(net);
+const swayNet=()=>{netAmp=.28;sfxNet()};net.userData.act=()=>{window.courtCounts?.touch('net');swayNet()};hitList.push(net);
 const flames=[],poles=[];
 [-1,1].forEach((s,i)=>{
   const p=new T3.Mesh(new T3.CylinderGeometry(.13,.13,2.43,20),L(0x1d2a50));p.position.set(0,1.215,s*5.1);sc.add(p);poles.push(p);
@@ -695,6 +695,7 @@ trees.push(o);
 
 g.userData.act = () => {
 
+  window.courtCounts?.touch('tree');
   // 樹木晃動
   o.j = 1;
 
@@ -1371,6 +1372,8 @@ if (
 
         // 排球準備殺球時，點擊地面指定落點
         startSpike(spot);
+      } else if (performance.now()-st.t < 500) {
+        window.courtCounts?.touch('court');
       }
     }
   }
@@ -1560,6 +1563,7 @@ if (
 }
 
   const now = performance.now();
+  window.courtCounts?.touch('ball');
   // 超過 1.5 秒重置連擊
   if (now - b.last > 1500) {
     b.combo = 0;
@@ -5481,11 +5485,12 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 </script>
 
 <!-- 第四階段：場邊物件 -->
+<script src="./court-counts.js"></script>
 <script src="./cat-model.js"></script>
-<script src="./world-items.js?v=soft-snow"></script>
-<script src="./boat-cabin.js?v=damp-letter"></script>
-<script src="./drift-bottles.js?v=deck-library"></script>
-<script src="./seabird.js"></script>
+<script src="./world-items.js?v=court-counts"></script>
+<script src="./boat-cabin.js?v=court-counts"></script>
+<script src="./drift-bottles.js?v=court-counts"></script>
+<script src="./seabird.js?v=court-counts"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=soft-snow"></script>
 <script src="./weather-system.js"></script>

@@ -563,6 +563,7 @@ document.head.append(boatHudStyle);
       view=which;tab=requestedTab;
       if(access.isSailing())access.pauseControls?.();
       render();panel.hidden=false;placeBesideBoat();
+      window.courtCounts?.touch(which);
     };
     if (which === 'bag' && !state.deckUnpacked &&
         window.VBDriftBottles?.unpackDeckPapers) {
