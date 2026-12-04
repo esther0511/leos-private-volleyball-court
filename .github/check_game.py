@@ -264,7 +264,7 @@ def startup():
             with browser.new_page() as page:
                 page.goto(base + "previews/weather-30/index.html?vbDev=1")
                 page.wait_for_function("!!window.islandSeason")
-                for kind, seconds in [("snow", 30), ("blizzard", 45), ("clear", 260)]:
+                for kind, seconds in [("snow", 30), ("blizzard", 45), ("blizzard", 80), ("clear", 260)]:
                     page.evaluate("""([kind, seconds]) => {
                         worldTestWeather(kind);
                         for(let i=0;i<seconds*4;i++) vbWeatherStep(.25);
@@ -275,7 +275,9 @@ def startup():
                         sc.traverse(o=>{if(o.userData.winterTop)slabs.push(o.children[0]);});
                         if(slabs.length!==3 || [...caps,...hills,...slabs].some(m=>m.visible!==snowy))
                             throw Error('Incorrect snow geometry during '+kind);
-                        if(kind==='blizzard' && slabs[0].scale.x<.99)
+                        if(kind==='blizzard' && seconds===45 && slabs[0].scale.x>.70)
+                            throw Error('Snow piled up too quickly');
+                        if(kind==='blizzard' && seconds===80 && slabs[0].scale.x<.99)
                             throw Error('Incomplete blizzard accumulation');
                         if(court.children[0].material.color.getHex()!==0x355c97 ||
                            court.children[1].material.color.getHex()!==0xe0a176)
