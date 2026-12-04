@@ -561,6 +561,7 @@ const wet = [
 
   const bag = new T3.Group();
 
+  bag.name = 'deck-bag';
   bag.position.set(.28, .67, -.22);
 
   const bagArt = new T3.Group();
@@ -828,27 +829,6 @@ const wet = [
     }
   }
   syncDeckPapers();
-
-  // 隱藏舊版船艙裝飾，避免重疊。
-  const legacyProps = boat.art.children.filter(
-    group => {
-      if (
-        group === props ||
-        !group.isGroup
-      ) return false;
-
-      const p = group.position;
-
-      return (
-        Math.abs(p.y - .67) < .04 &&
-        (
-          Math.abs(p.x + .29) < .04 ||
-          Math.abs(p.x - .27) < .04 ||
-          Math.abs(p.x - .24) < .04
-        )
-      );
-    }
-  );
 
   // ====================================
   // 十、介面樣式
@@ -1914,16 +1894,8 @@ const wet = [
 
       updateTerrain();
 
-      // 隱藏舊船艙模型
-      for (const o of legacyProps) {
-        o.visible = false;
-      }
-
       // 小帆船解鎖後顯示船上物件
-      props.visible =
-        boat.unlocked &&
-        !boat.pending &&
-        !boat.arrival;
+      props.visible = boat.unlocked && !boat.pending;
 
       // 航行不得穿越沙岸或岩石
       if (
