@@ -2,8 +2,9 @@
 (() => {
   'use strict';
   const snowRates = {snow:.23, heavy:.65, blizzard:1};
+  const snowCeilings = {snow:.23, heavy:.69, blizzard:1};
   const version = {value:0};
-  let mode='clear', manual=false, nextWeather=12, nightCheck=18, fireIn=2;
+  let mode='clear', manual=false, nextWeather=12, nightCheck=18;
   let snow=0, clouds=0, mist=0, gust=0, auroraTime=0, auroraLight=0;
   let holidayPreview='', previousHoliday=false;
   const mix=(a,b,dt,speed)=>a+(b-a)*(1-Math.exp(-dt*speed));
@@ -15,26 +16,39 @@
   // Only explicitly selected surfaces receive snow. Use the world-space
   // upward normal so trunks, undersides and moving props retain their color.
   const treated=new Set();
-  function coat(object) {
+  function coat(object, peak = 0) {
     object.traverse(child=>{
       if (!child.isMesh) return;
       for (const material of [].concat(child.material)) {
-        if (treated.has(material) || material.opacity===0 ||
+        if (treated.has(material) || (material.opacity===0 && !object.userData.snowSurface) ||
             !(material.isMeshLambertMaterial || material.isMeshBasicMaterial)) continue;
         treated.add(material);
         material.onBeforeCompile=shader=>{
           shader.uniforms.islandCover=version;
-          shader.vertexShader='varying float snowUp;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n snowUp=inverseTransformDirection(normalMatrix*normal,viewMatrix).y;');
-          shader.fragmentShader='varying float snowUp; uniform float islandCover;\n'+shader.fragmentShader.replace('#include <color_fragment>',
-            '#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.93,.98),islandCover*smoothstep(.2,.82,snowUp)*.9);');
+          shader.uniforms.peakBias={value:peak};
+          shader.vertexShader='varying vec3 snowPos; varying float snowUp;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n snowPos=(modelMatrix*vec4(position,1.)).xyz; snowUp=inverseTransformDirection(normalMatrix*normal,viewMatrix).y;');
+          shader.fragmentShader='varying vec3 snowPos; varying float snowUp; uniform float islandCover,peakBias;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            vec2 p=snowPos.xz;
+            float drift=.48+.20*sin(p.x*.39+sin(p.y*.37))+.16*cos(p.y*.61+p.x*.17)+.10*sin(dot(p,vec2(.91,-.65)))+.045*cos(p.x*2.7+p.y*1.8);
+            float slope=clamp(snowUp,0.,1.);
+            float limit=drift+(1.-slope)*.48-peakBias*max(0.,snowPos.y);
+            float patch=smoothstep(limit-.012,limit+.012,islandCover)*smoothstep(.025,.06,islandCover)*smoothstep(.10,.35,slope);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.96,.985),patch);`);
         };
         material.customProgramCacheKey=()=> 'island-snow-v1';
         material.needsUpdate=true;
       }
     });
   }
-  coat(ground);coat(court);trees.forEach(tree=>coat(tree.g.children[1]));
+  coat(ground);court.children.slice(0,2).forEach(o=>coat(o));
+  trees.forEach(tree=>coat(tree.g.children[1],.12));
+  horizonHills.forEach(hill=>coat(hill,.65/(hill.position.y*2)));
+  // A raised ridge keeps accumulated snow visible against the already white tape.
+  const netRidge=new T3.Mesh(new T3.SphereGeometry(1,20,10),L(0xeaf4ff));
+  netRidge.visible=false;
+  tape.add(netRidge);
+  netRidge.position.y=.045;
   let sea=null;
   sc.traverse(o=>{if(o.userData.snowSurface)coat(o);if(o.userData.seaSurface)sea=o;});
   const seaOpacity=sea?.material.opacity;
@@ -82,7 +96,7 @@
   const dots=flakes(unit*2,false),crystals=flakes(unit,true);
   let fall=0,windX=0,windZ=0;
 
-  const festive=new T3.Group();festive.position.set(13,0,9);group.add(festive);
+  const festive=new T3.Group(), snowman=new T3.Group();
   function ornament(geo,color,x,y,z,parent=festive){
     const m=new T3.Mesh(geo,L(color));m.position.set(x,y,z);parent.add(m);return m;
   }
@@ -91,15 +105,20 @@
   const bauble=new T3.SphereGeometry(.105,8,6);
   for(let i=0;i<16;i++){const level=i%3,r=1.12-level*.27;ornament(bauble,i%2?0xffcc70:0xc96053,r*Math.cos(i*2.4),1.05+level*.8,r*Math.sin(i*2.4));}
   ornament(new T3.OctahedronGeometry(.26),0xffdc80,0,3.9,0);
-  for(const [y,r] of [[.53,.61],[1.29,.45],[1.85,.34]])ornament(new T3.SphereGeometry(r,12,9),0xf1f6fa,2,y,.45);
-  for(const x of [1.9,2.1])ornament(new T3.SphereGeometry(.035,7,5),0x303942,x,1.91,.76);
-  ornament(new T3.ConeGeometry(.07,.25,7),0xef934f,2,1.82,.86).rotation.x=Math.PI/2;
+  for(const [y,r] of [[.53,.61],[1.29,.45],[1.85,.34]])ornament(new T3.SphereGeometry(r,12,9),0xf1f6fa,0,y,0,snowman);
+  for(const x of [-.1,.1])ornament(new T3.SphereGeometry(.035,7,5),0x303942,x,1.91,.31,snowman);
+  ornament(new T3.ConeGeometry(.07,.25,7),0xef934f,0,1.82,.41,snowman).rotation.x=Math.PI/2;
+
+  const showTree=registerWinterDecoration('christmasTree',festive);
+  const showSnowman=registerWinterDecoration('snowman',snowman);
+  coat(festive,.09);
 
   // A translucent curtain in the northern sky, lit independently of the sun.
-  const ribbonGeo=new T3.PlaneGeometry(150,15,60,5);
+  const ribbonGeo=new T3.PlaneGeometry(150,28,96,5);
   const ribbon=new T3.Mesh(ribbonGeo,new T3.ShaderMaterial({
     uniforms:{time:{value:0},alpha:{value:0}},transparent:true,depthWrite:false,side:T3.DoubleSide,
     vertexShader:`varying vec2 v;uniform float time;void main(){v=uv;vec3 p=position;
+      p.y*=.94+.23*sin(v.x*13.+time*.11)+.16*sin(v.x*31.-time*.09)+.09*cos(v.x*49.);
       p.y+=5.*sin(uv.x*9.+time*.15)+2.*sin(uv.x*18.-time*.09);
       p.z+=12.*sin(uv.x*7.+time*.12);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     fragmentShader:`varying vec2 v;uniform float time,alpha;void main(){
@@ -120,8 +139,14 @@
     mesh.rotation.x=-Math.PI/2;mesh.visible=false;group.add(mesh);return mesh;
   });
   let trackIndex=0,lastX=Infinity,lastZ=Infinity;
+  // Same ground drift as the shader, so bare patches produce no tracks or powder.
+  function snowOnGround(x,z){
+    const drift=.48+.20*Math.sin(x*.39+Math.sin(z*.37))+.16*Math.cos(z*.61+x*.17)
+      +.10*Math.sin(x*.91-z*.65)+.045*Math.cos(x*2.7+z*1.8);
+    return version.value>.06 && version.value>drift;
+  }
   function paw(x,z,dx,dz){
-    if(version.value<.12 || Math.hypot(x-lastX,z-lastZ)<.26)return;
+    if(!snowOnGround(x,z) || Math.hypot(x-lastX,z-lastZ)<.26)return;
     const mesh=tracks[trackIndex++%tracks.length],side=trackIndex%2?.09:-.09;
     mesh.position.set(x+dz*side,.041,z-dx*side);mesh.rotation.z=-Math.atan2(dx,-dz);
     mesh.userData.life=15;mesh.visible=true;lastX=x;lastZ=z;
@@ -132,7 +157,7 @@
   dust.frustumCulled=false;dust.visible=false;group.add(dust);
   const velocity=new Float32Array(dustData.length);let dustLife=0;
   function bounce(p){
-    if(version.value<.1 || bday.active)return;
+    if(bday.active || !snowOnGround(p.x,p.z))return;
     for(let j=0;j<dustData.length;j+=3){
       dustData.set([p.x,.08,p.z],j);velocity.set([rnd(-1,1),rnd(.45,1.25),rnd(-1,1)],j);
     }
@@ -169,40 +194,46 @@
     if(w.kind==='storm')w.lightningIn=rnd(1.5,4);
     w.touched.clear();w.lastTapAt=-Infinity;
   }
-  let skyWait=0,showerLeft=0;
-  function meteorOverhead(){
-    launchMeteor();
-    const m=rockets[rockets.length-1];
-    m.x+=cam.position.x;m.z+=cam.position.z-20;
-  }
+  const streakGeometry=new T3.BufferGeometry().setFromPoints([
+    new T3.Vector3(-3,1.25,0),new T3.Vector3()
+  ]);
+  streakGeometry.setAttribute('color',new T3.Float32BufferAttribute([.12,.24,.25,.86,.97,1],3));
+  const streak=new T3.Line(streakGeometry,new T3.LineBasicMaterial({
+    vertexColors:true,transparent:true,depthWrite:false,fog:false
+  }));
+  streak.visible=false;group.add(streak);
+  const meteorVelocity=new T3.Vector3();
+  let meteorAge=1;
   function triggerSky(kind){
-    if(kind==='aurora')auroraTime=48;
-    else if(kind==='shower'){showerLeft=8;skyWait=0;}
-    else meteorOverhead();
+    if(kind==='aurora'){auroraTime=48;return;}
+    meteorAge=0;
+    streak.position.set(rnd(-9,-5),rnd(4,8),-29).applyMatrix4(cam.matrixWorld);
+    streak.quaternion.copy(cam.quaternion);
+    meteorVelocity.set(19,-8,0).applyQuaternion(cam.quaternion);
   }
   function preview(kind,w){
-    if(kind==='auto'){showerLeft=0;auroraTime=0;manual=false;holidayPreview='';previousHoliday=false;nextWeather=0;return true;}
-    manual=true;holidayPreview='';showerLeft=0;auroraTime=0;
-    if(['aurora','meteor','shower','newyear'].includes(kind)){Tm=22;tgt=null;}
-    if(kind==='christmas'||kind==='newyear'){version.value=Math.max(.35,version.value);holidayPreview=kind;setMode('snow',w);fireIn=1;return true;}
-    if(['meteor','shower','aurora'].includes(kind)){
+    if(kind==='auto'){auroraTime=0;manual=false;holidayPreview='';previousHoliday=false;nextWeather=0;return true;}
+    manual=true;holidayPreview='';auroraTime=0;
+    if(['aurora','meteor'].includes(kind)){Tm=22;tgt=null;}
+    if(kind==='christmas'){version.value=Math.max(.35,version.value);holidayPreview=kind;setMode('snow',w);return true;}
+    if(['meteor','aurora'].includes(kind)){
       setMode(kind==='aurora'?'snow':'clear',w);triggerSky(kind);return true;
     }
-    auroraTime=0;showerLeft=0;
+    auroraTime=0;
     if(kind==='blizzard')prepareItemAudio();
     if(['cloud','snow','heavy','blizzard','mist'].includes(kind)){setMode(kind,w);return true;}
     mode='clear';return false; // Original rain, clear and rainbow preview controls.
   }
-  let dateCheck=0,holiday=false,newYear=false,fogTime=0;
+  let dateCheck=0,holiday=false,fogTime=0;
   function step(dt,w){
     group.visible=true;dateCheck-=dt;
     if(dateCheck<=0){
       const d=new Date(),m=d.getMonth()+1,n=d.getDate();
       holiday=(m===12&&n>=23)||(m===1&&n===1);
-      newYear=(m===12&&n===31)||(m===1&&n===1);dateCheck=1;
+      dateCheck=1;
     }
     const festival=manual?!!holidayPreview:holiday;
-    festive.visible=festival;
+    showTree(festival);showSnowman(festival);
     if(!manual){
       if(holiday&&!previousHoliday){nextWeather=0;version.value=Math.max(.3,version.value);}
       previousHoliday=holiday;nextWeather-=dt;
@@ -218,21 +249,25 @@
         if((night||hour<7)&&Math.random()<.10)fogTime=35;
         if(night && snowRates[mode] && Math.random()<.035)triggerSky('aurora');
         if(night && mode==='clear' && !fogTime && w.strength<.02 && Math.random()<.2)
-          triggerSky(Math.random()<.06?'shower':'meteor');
+          triggerSky('meteor');
       }
     }
-    if(showerLeft && night && mode==='clear'){
-      skyWait-=dt;if(skyWait<=0){meteorOverhead();showerLeft--;skyWait=rnd(.7,2.1);}
-    }else showerLeft=0;
-    if(!bday.active)rocketStep(dt);
-    if((manual?holidayPreview==='newyear':newYear)&&night){
-      fireIn-=dt;if(fireIn<=0){distantBirthdayFirework(cam.position.x+rnd(-24,24),cam.position.z-45);fireIn=rnd(6,12);}
+    meteorAge+=dt;
+    streak.visible=night && mode==='clear' && meteorAge<.83;
+    if(streak.visible){
+      streak.position.addScaledVector(meteorVelocity,dt);
+      streak.material.opacity=Math.min(1,meteorAge*14,(.83-meteorAge)*6);
     }
     snow=mix(snow,snowRates[mode]||0,dt,.32);
     gust=mix(gust,mode==='blizzard'?1:0,dt,.32);
     clouds=mix(clouds,mode==='cloud'?1:snow*.58,dt,.29);
     mist=mix(mist,mode==='mist'||(!manual&&fogTime>0)?1:gust*.95,dt,.25);
-    version.value=Math.max(0,Math.min(1,version.value+dt*(snow*.029-(snow<.08?.004:0))));
+    const ceiling=snowCeilings[mode]||0;
+    if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt*snow*.036);
+    else if(!ceiling) version.value=Math.max(0,version.value-dt*.004);
+    const ridge=Math.max(0,version.value-.42);
+    netRidge.visible=ridge>0;
+    netRidge.scale.set(.19*ridge,.22*ridge,Math.min(4.92,ridge*12));
     if(sea)sea.material.opacity=seaOpacity+(1-seaOpacity)*Math.min(1,version.value*8);
     const daylight=T3.MathUtils.smoothstep(hour,4.5,7)*(1-T3.MathUtils.smoothstep(hour,17,19.5));
     winterSky.copy(grayNight).lerp(grayDay,daylight);sc.background.lerp(winterSky,clouds*.78);sc.fog.color.copy(sc.background);
