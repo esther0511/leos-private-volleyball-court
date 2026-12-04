@@ -343,8 +343,7 @@ document.head.append(boatHudStyle);
     return true;
   }
   function renderFirstLetter() {
-    const r=row('船上找到的信','');
-    r.append(el('div','vb-paper',FIRST_LETTER_TEXT));
+    content.append(el('div','vb-paper',FIRST_LETTER_TEXT));
   }
   function renderJournal() {
     if(!state.log){hint('航海日誌還留在船上。');return;}
@@ -467,7 +466,7 @@ document.head.append(boatHudStyle);
   }
   function render() {
     content.replaceChildren();
-    title.textContent=view==='journal'?'航海日誌':view==='bag'?'防水背包':'信件';
+    title.textContent=view==='journal'?'航海日誌':view==='bag'?'防水背包':'一封有點潮濕的信';
     if(view==='letter')renderFirstLetter();
     else renderSections();
   }
