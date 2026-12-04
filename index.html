@@ -4135,10 +4135,11 @@ let impactAudioCtx = null;
 let lastImpactTime = 0;
 
 // 互動物件共用音效音量。首次操作時準備音檔，讓動畫稍後也能在 Safari 發聲。
+const weatherSoundLevel = 0.9;
 const itemSoundLevels = {
   'cat-meow': .62, 'tree-rustle': .30, 'bottle-splash': .52,
   'bag-zipper': .48, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58,
-  'champagne-pour': .17, 'weather-thunder': .40, 'rainbow-touch': .19
+  'champagne-pour': .17, 'weather-thunder': .40 * weatherSoundLevel, 'rainbow-touch': .19 * weatherSoundLevel
 };
 const itemBuffers = new Map();
 const playingItems = new Map();

@@ -126,6 +126,7 @@
       vec3 c=mix(vec3(.21,.96,.69),vec3(.55,.45,.94),.5+.5*sin(v.x*8.+time*.1));
       gl_FragColor=vec4(c,alpha*fade*(.5+.22*sin(v.x*83.+time*.2)));}`
   }));
+  ribbon.visible=false;
   group.add(ribbon);
   // Reuse bounded slots for paw prints and impact powder.
   const pawCanvas=document.createElement('canvas');pawCanvas.width=pawCanvas.height=32;
@@ -179,7 +180,7 @@
       source.connect(filter);filter.connect(gain);gain.connect(itemOutput);source.start();windAudio={source,filter,gain};
     }
     windAudio.filter.frequency.value=430+180*Math.sin(clk*.55);
-    windAudio.gain.gain.setTargetAtTime(gust*.19,impactAudioCtx.currentTime,.3);
+    windAudio.gain.gain.setTargetAtTime(gust*.19*weatherSoundLevel,impactAudioCtx.currentTime,.3);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWind();});
   function choose(holiday){
@@ -212,6 +213,7 @@
     meteorVelocity.set(19,-8,0).applyQuaternion(cam.quaternion);
   }
   function preview(kind,w){
+    if(!VB_IS_DEV)return false;
     if(kind==='auto'){auroraTime=0;manual=false;holidayPreview='';previousHoliday=false;nextWeather=0;return true;}
     manual=true;holidayPreview='';auroraTime=0;
     if(['aurora','meteor'].includes(kind)){Tm=22;tgt=null;}
@@ -232,10 +234,13 @@
       holiday=(m===12&&n>=23)||(m===1&&n===1);
       dateCheck=1;
     }
-    const festival=manual?!!holidayPreview:holiday;
+    const festival=VB_IS_DEV && (manual ? !!holidayPreview : holiday);
     showTree(festival);showSnowman(festival);
     if(!manual){
-      if(holiday&&!previousHoliday){nextWeather=0;version.value=Math.max(.3,version.value);}
+      if(holiday&&!previousHoliday){
+        nextWeather=0;
+        if(VB_IS_DEV)version.value=Math.max(.3,version.value);
+      }
       previousHoliday=holiday;nextWeather-=dt;
       if(nextWeather<=0 && w.remaining<=0 && w.rainbowTime<=0){
         setMode(choose(holiday),w);nextWeather=rnd(65,130);
@@ -247,7 +252,7 @@
       nightCheck=rnd(25,50);
       if(!manual){
         if((night||hour<7)&&Math.random()<.10)fogTime=35;
-        if(night && snowRates[mode] && Math.random()<.035)triggerSky('aurora');
+        if(VB_IS_DEV && night && snowRates[mode] && Math.random()<.035)triggerSky('aurora');
         if(night && mode==='clear' && !fogTime && w.strength<.02 && Math.random()<.2)
           triggerSky('meteor');
       }

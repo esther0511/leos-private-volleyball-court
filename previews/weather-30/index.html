@@ -1,0 +1,5511 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>排球場</title>
+<style>
+:root{--navy:#1d2a50;--face:#355c97;--orange:#e0a176;--sky:#52aed4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--navy:#161f3f;--face:#2c4f85}}
+:root[data-theme="dark"]{--navy:#161f3f;--face:#2c4f85}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sky);font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#tip{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:7;color:#fff;font-size:14px;letter-spacing:.06em;background:rgba(29,42,80,.6);padding:6px 16px;border-radius:999px;transition:opacity 1.2s;pointer-events:none;text-align:center;max-width:92vw}
+#pad{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px}
+#pad[hidden]{display:none}
+.back{position:absolute;inset:0;background:rgba(10,20,50,.6);opacity:0;transition:opacity .5s}
+#pad.on .back{opacity:1}
+.card{position:relative;width:min(94vw,640px);max-height:92vh;display:flex;flex-direction:column;gap:10px;background:var(--face);border:8px solid var(--navy);border-radius:18px;padding:14px;color:#fff;box-shadow:0 10px 0 var(--navy),0 24px 60px rgba(0,0,0,.4);-webkit-user-select:text;user-select:text}
+@media (max-width:716px){
+  #pad{grid-template-columns:minmax(0,1fr)}
+  #card{width:auto;justify-self:stretch}
+}
+.top{display:flex;align-items:center;font-size:20px;font-weight:800;letter-spacing:.3em}
+.top .btn{margin-left:auto}
+.btn{border:0;background:var(--navy);color:#fff;padding:8px 18px;border-radius:999px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:transform .15s}
+.btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.95)}
+.btn:focus-visible,textarea:focus-visible,.em:focus-visible{outline:3px solid #fff;outline-offset:2px}
+/* 心情表情貼：固定單排，左右滑動 */
+#ems {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 5px 2px 10px;
+
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.45) transparent;
+  cursor: grab;
+}
+
+#ems .em {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  box-sizing: border-box;
+  align-items: center;
+}
+
+#ems:active {
+  cursor: grabbing;
+}
+.em{border:0;background:var(--navy);border-radius:12px;padding:6px;cursor:pointer;display:flex;justify-content:center;transition:transform .15s}
+.em img{
+  width:100%;
+  max-width:44px;
+  aspect-ratio:1;
+  object-fit:contain;
+  display:block;
+}
+/* 滑鼠移入：方塊向左上翹起 */
+.em:hover {
+  transform: translateY(-3px) rotate(-4deg);
+}
+/* 點選後：保留白色外框 */
+.em.sel {
+  outline: 3px solid #fff;
+  transform: translateY(-3px);
+}
+
+/* 已選取的表情仍可在 Hover 時翹起 */
+.em.sel:hover {
+  transform: translateY(-3px) rotate(-4deg);
+}
+textarea{width:100%;box-sizing:border-box;min-height:120px;resize:vertical;border:0;border-radius:10px;padding:12px;background:var(--orange);color:var(--navy);font:inherit;font-size:17px;line-height:1.6}
+textarea::placeholder{color:rgba(29,42,80,.6)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.foot{
+  display:flex;
+  justify-content:flex-end;
+  gap:10px;
+  padding-top:12px;
+  margin-top:4px;
+  border-top:1px solid rgba(255,255,255,.22);
+}
+
+.foot .btn{
+  font-size:13px;
+  padding:7px 14px;
+  opacity:.8;
+}
+#list{margin:0;padding:0;list-style:none;overflow:auto;min-height:0;display:flex;flex-direction:column;gap:8px}
+#list li{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.13);border-radius:10px;padding:8px 10px;line-height:1.5;animation:in .4s}
+#list li svg,
+#list li img{
+  width:26px;
+  height:26px;
+  flex:none;
+  object-fit:contain;
+}
+#list li div{flex:1;white-space:pre-wrap;word-break:break-word}
+#list button{border:0;background:none;color:#fff;font-size:14px;cursor:pointer;opacity:.7}
+#list button:hover{opacity:1}
+@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+
+/* 手機版：八種表情分成兩排 */
+
+@media (max-width:560px){
+
+  #ems .em {
+  flex-basis: 58px;
+  width: 58px;
+  height: 58px;
+}
+
+  .card{
+    padding:10px;
+  }
+
+  .row{
+    flex-wrap:wrap;
+  }
+
+}
+
+/* ===== 星白音符與雙音量控制 ===== */
+
+#musicToggle {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  right: calc(16px + env(safe-area-inset-right, 0px));
+
+  z-index: 9;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+
+  display: grid;
+  place-items: center;
+
+  color: #fff;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 14px;
+
+  cursor: pointer;
+  touch-action: none;
+
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(255,255,255,.65));
+
+  transition:
+    opacity .25s,
+    background .2s,
+    border-color .2s,
+    filter .25s;
+}
+
+/* 操作時才出現淡淡的底板 */
+#musicToggle:hover,
+#musicToggle.holding,
+#musicToggle:focus-visible {
+  background: rgba(29,42,80,.3);
+  border-color: rgba(255,255,255,.24);
+}
+
+#musicToggle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* 關閉／靜音：25% 不透明 */
+#musicToggle.off {
+  opacity: .25;
+  filter: none;
+}
+
+#musicToggle svg {
+  pointer-events: none;
+}
+
+/* 聲波依照音量顯示 */
+#musicToggle .wave {
+  opacity: 0;
+  transition: opacity .2s;
+}
+
+#musicToggle[data-waves="1"] .wave1,
+#musicToggle[data-waves="2"] .wave1,
+#musicToggle[data-waves="2"] .wave2,
+#musicToggle[data-waves="3"] .wave1,
+#musicToggle[data-waves="3"] .wave2,
+#musicToggle[data-waves="3"] .wave3 {
+  opacity: 1;
+}
+
+
+/* ===== 無面板懸浮式雙音量滑桿 ===== */
+
+#musicVolumePanel {
+  position: fixed;
+
+  top: calc(72px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+
+  z-index: 10;
+
+  width: 116px;
+  padding: 8px 4px 6px;
+
+  /* 完全取消底板 */
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+
+  transform: translateY(-8px);
+
+  transition:
+    opacity 0.25s ease,
+    visibility 0.25s ease,
+    transform 0.25s ease;
+}
+
+/* 長按音符後顯示 */
+#musicVolumePanel.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* 兩條滑桿並排 */
+.volumeColumns {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  gap: 18px;
+}
+
+.volumeColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ===== 滑桿本體 ===== */
+
+.volumeColumn input {
+  -webkit-appearance: none;
+  appearance: none;
+
+  width: 22px;
+  height: 110px;
+  margin: 0;
+
+  writing-mode: vertical-lr;
+  direction: rtl;
+
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* Chrome、Safari：半透明細滑軌 */
+.volumeColumn input::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+
+  width: 4px;
+  height: 100%;
+
+  background: rgba(255, 255, 255, 0.3);
+
+  border: none;
+  border-radius: 999px;
+}
+
+/* Chrome、Safari：白色圓形滑塊 */
+.volumeColumn input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+
+  width: 17px;
+  height: 17px;
+
+  margin-left: -6.5px;
+
+  background: rgba(255, 255, 255, 0.85);
+
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 50%;
+
+  box-shadow:
+    0 0 8px rgba(255, 255, 255, 0.22);
+
+  cursor: grab;
+}
+
+/* Firefox：半透明滑軌 */
+.volumeColumn input::-moz-range-track {
+  width: 4px;
+
+  background: rgba(255, 255, 255, 0.3);
+
+  border: none;
+  border-radius: 999px;
+}
+
+/* Firefox：白色滑塊 */
+.volumeColumn input::-moz-range-thumb {
+  width: 17px;
+  height: 17px;
+
+  background: rgba(255, 255, 255, 0.85);
+
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 50%;
+
+  box-shadow:
+    0 0 8px rgba(255, 255, 255, 0.22);
+}
+
+/* ===== 音樂、音效文字 ===== */
+
+.volumeColumn label {
+  color: rgba(255, 255, 255, 0.78);
+
+  font-size: 12px;
+  font-weight: 500;
+
+  letter-spacing: 0.08em;
+
+  white-space: nowrap;
+
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* 操作時，滑塊稍微亮一點 */
+.volumeColumn input:hover::-webkit-slider-thumb,
+.volumeColumn input:active::-webkit-slider-thumb {
+  background: #ffffff;
+}
+
+/* ===== 音符永遠不顯示底板 ===== */
+
+#musicToggle,
+#musicToggle:hover,
+#musicToggle.holding,
+#musicToggle:focus-visible {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* ===== 生日彩蛋：暗場與橫幅 ===== */
+
+/* 場景短暫變暗，不阻擋任何點擊 */
+#bdayShade {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  background: #061124;
+  opacity: 0;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+  
+<!-- 星白音符：短按開關、拖曳音量、長按雙滑桿 -->
+
+<button
+  id="musicToggle"
+  type="button"
+  data-waves="2"
+  aria-label="關閉背景音樂"
+  aria-pressed="true"
+>
+  <svg
+    viewBox="0 0 50 50"
+    width="36"
+    height="36"
+    aria-hidden="true"
+  >
+
+    <!-- 白色音符 -->
+    <path
+      d="M13 31V13L27 9V28"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="3"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+
+    <ellipse
+      cx="10" cy="33"
+      rx="4.5" ry="3.2"
+      transform="rotate(-20 10 33)"
+      fill="currentColor"
+    />
+
+    <ellipse
+      cx="24" cy="30"
+      rx="4.5" ry="3.2"
+      transform="rotate(-20 24 30)"
+      fill="currentColor"
+    />
+
+  </svg>
+</button>
+
+<!-- 長按音符展開雙音量滑桿 -->
+
+<div id="musicVolumePanel" aria-hidden="true">
+
+  <div class="volumeColumns">
+
+  <!-- 左邊：音效 -->
+  <div class="volumeColumn">
+    <input
+      id="sfxVolume"
+      type="range"
+      min="0"
+      max="100"
+      value="55"
+      step="1"
+      aria-label="音效音量"
+    >
+    <label for="sfxVolume">音效</label>
+  </div>
+
+  <!-- 右邊：音樂 -->
+  <div class="volumeColumn">
+    <input
+      id="musicVolume"
+      type="range"
+      min="0"
+      max="100"
+      value="35"
+      step="1"
+      aria-label="音樂音量"
+    >
+    <label for="musicVolume">音樂</label>
+  </div>
+
+</div>
+</div>
+  
+<!-- 生日彩蛋：短暫暗場 -->
+<div id="bdayShade" aria-hidden="true"></div>
+
+<div id="tip">拖曳空白處探索球場。連點排球三下拋高，點擊對面場地指定殺球落點。球飛遠時，點擊球場就能叫回來。</div>
+<div id="pad" hidden>
+  <div class="back" id="back"></div>
+  <div class="card" id="card" role="dialog" aria-label="心情板">
+    <div class="top"><span>心情板</span><button class="btn" id="x">關閉</button></div>
+    <div id="ems"></div>
+    <textarea id="tx" maxlength="600" placeholder="把今天的心情，打在這裡…"></textarea>
+    <div class="row"><span id="hint">只存在你這台裝置的瀏覽器裡</span><button class="btn" id="send">寄出</button></div>
+    <ul id="list"></ul>
+    <div class="foot">
+
+  <button class="btn" id="dl" type="button">
+    下載紀錄
+  </button>
+
+  <button class="btn" id="ul" type="button">
+    匯入紀錄
+  </button>
+
+  <input
+    type="file"
+    id="ulFile"
+    accept=".json,application/json"
+    hidden
+  >
+
+</div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T3=THREE,$=s=>document.querySelector(s),rnd=(a,b)=>a+Math.random()*(b-a),PI=Math.PI;
+/* ===== 正式版／開發版資料隔離 ===== */
+
+const VB_IS_DEV = true;
+
+const VB_DEV_STATE = {
+  visitDay: 1
+};
+
+// 正式版維持原本的儲存名稱。
+// 開發版的儲存名稱自動加上 vb-dev-。
+const vbStore = {
+
+  getItem(key) {
+    const name = (VB_IS_DEV ? 'vb-weather30-' : '') + key;
+    return window['localStorage'].getItem(name);
+  },
+
+  setItem(key, value) {
+    const name = (VB_IS_DEV ? 'vb-weather30-' : '') + key;
+    window['localStorage'].setItem(name, value);
+  },
+
+  removeItem(key) {
+    const name = (VB_IS_DEV ? 'vb-weather30-' : '') + key;
+    window['localStorage'].removeItem(name);
+  }
+
+};
+const R=new T3.WebGLRenderer({canvas:$('#c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const sc=new T3.Scene();sc.fog=new T3.Fog(0x62bfe8,70,230);sc.background=new T3.Color(0x62bfe8);
+const cam=new T3.PerspectiveCamera(45,1,.5,500);
+const L=c=>new T3.MeshLambertMaterial({color:c});
+const ghost=()=>new T3.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});
+const hitList=[],acts=[];
+const amb=new T3.AmbientLight(0xffffff,.8),sunL=new T3.DirectionalLight(0xffffff,.4);sc.add(amb,sunL);
+const mkFlat=(w,d,y,c)=>{const m=new T3.Mesh(new T3.PlaneGeometry(w,d),L(c));m.rotation.x=-PI/2;m.position.y=y;return m};
+
+/* ground, hills, court */
+const ground=new T3.Mesh(new T3.CircleGeometry(150,64),L(0x52aed4));ground.rotation.x=-PI/2;ground.userData.block=1;sc.add(ground);hitList.push(ground);const horizonHills = [];
+for(let i=0;i<16;i++){const a=i/16*PI*2+rnd(-.1,.1),r=rnd(88,112),h=rnd(9,22),h0=new T3.Mesh(new T3.ConeGeometry(rnd(14,24),h,7),L(0x4d8fbb));
+  h0.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r);h0.userData.block=1;sc.add(h0);hitList.push(h0);horizonHills.push(h0)}
+const court=new T3.Group();court.userData.block=1;sc.add(court);hitList.push(court);
+court.add(mkFlat(24,15,.01,0x355c97),mkFlat(18,9,.02,0xe0a176));
+const ln=(x,z,w,d)=>{const m=mkFlat(w,d,.03,0xffffff);m.position.x=x;m.position.z=z;court.add(m)};
+[-1,1].forEach(s=>{ln(0,s*4.5,18.12,.12);ln(s*9,0,.12,9.12);ln(s*3,0,.1,9)});ln(0,0,.12,9);
+[-3,0,3].forEach(x=>[-1,1].forEach(s=>{for(let k=0;k<5;k++)ln(x,s*(4.85+k*.6),.1,.34)}));
+
+/* net, posts, flames */
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,210,120,1)');r.addColorStop(.4,'rgba(255,140,60,.4)');r.addColorStop(1,'rgba(255,120,40,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new T3.CanvasTexture(c)})();
+const netTex=(()=>{const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.strokeStyle='#fff';g.lineWidth=1.6;g.strokeRect(0,0,16,16);const t=new T3.CanvasTexture(c);t.wrapS=t.wrapT=T3.RepeatWrapping;t.repeat.set(40,5);return t})();
+const netG=new T3.PlaneGeometry(9.9,1,30,6);netG.rotateY(PI/2);
+const net=new T3.Mesh(netG,new T3.MeshBasicMaterial({map:netTex,transparent:true,side:T3.DoubleSide,alphaTest:.1}));net.position.set(0,1.93,0);sc.add(net);
+const netBase=Float32Array.from(netG.attributes.position.array);let netAmp=0;
+const tape=new T3.Mesh(new T3.BoxGeometry(.06,.09,9.9),L(0xffffff));tape.position.set(0,2.39,0);sc.add(tape);
+const swayNet=()=>{netAmp=.28;sfxNet()};net.userData.act=swayNet;hitList.push(net);
+const flames=[],poles=[];
+[-1,1].forEach((s,i)=>{
+  const p=new T3.Mesh(new T3.CylinderGeometry(.13,.13,2.43,20),L(0x1d2a50));p.position.set(0,1.215,s*5.1);sc.add(p);poles.push(p);
+  const g=new T3.Group();g.position.set(0,2.43,s*5.1);
+  const o=new T3.Mesh(new T3.ConeGeometry(.11,.42,10),new T3.MeshBasicMaterial({color:0xcc5a38}));o.position.y=.24;
+  const n=new T3.Mesh(new T3.ConeGeometry(.06,.24,10),new T3.MeshBasicMaterial({color:0xf2e06b}));n.position.y=.15;
+  const gl=new T3.Sprite(new T3.SpriteMaterial({map:glowTex,blending:T3.AdditiveBlending,transparent:true,depthWrite:false,fog:false}));gl.scale.set(3.2,3.2,1);gl.position.y=.25;
+  const pl=new T3.PointLight(0xffa850,0,9);pl.position.y=.4;
+  const px=new T3.Mesh(new T3.SphereGeometry(.4,8,8),ghost());px.position.y=.3;
+  g.add(o,n,gl,pl,px);sc.add(g);
+  const f={g,gl,pl,t:99,pop:0,i};flames.push(f);
+  // 點擊火焰：熄滅，之後自然重新燃起
+// 點擊火焰：熄滅並記錄時間
+px.userData.act = () => {
+
+  if (f.t > 7) {
+
+    f.t = 0;
+
+    // 判斷是否在 1.5 秒內吹熄另一根
+    registerCandleBlow(f.i);
+  }
+
+};
+  
+hitList.push(px);
+
+// 點擊球柱：閃光並播放音效
+p.userData.act = () => {
+  p.material.emissive.setHex(0x4466aa);
+  f.pop = 0.6;
+  sfxPole();
+};
+
+hitList.push(p);
+
+});
+
+/* trees */
+/* trees */
+const trees=[];
+
+/* ===== 真實樹葉沙沙聲 ===== */
+
+let lastTreeRustle = -Infinity;
+function playTreeRustle() {
+  const now = performance.now();
+  if (now - lastTreeRustle < 400) return;
+  lastTreeRustle = now;
+  playItemSound('tree-rustle');
+}
+
+/* ===== 樹葉飄落系統 ===== */
+
+const fallingLeaves = [];
+
+// 葉片形狀
+const leafShape = new T3.Shape();
+
+leafShape.moveTo(0, -0.12);
+leafShape.quadraticCurveTo(-0.13, 0, 0, 0.15);
+leafShape.quadraticCurveTo(0.13, 0, 0, -0.12);
+
+const leafGeometry = new T3.ShapeGeometry(leafShape);
+
+// 樹葉顏色
+const leafColors = [
+  0x5fae93,
+  0x79c7ac,
+  0x8bbba9,
+  0xe0a176
+];
+
+// 點擊樹木後產生落葉
+function dropLeaves(tree, palette = leafColors) {
+
+  const origin = new T3.Vector3();
+  tree.g.getWorldPosition(origin);
+
+  // 每次掉落 5～8 片，限制同時存在的葉片數量
+  const count = Math.min(
+    5 + Math.floor(Math.random() * 4),
+    80 - fallingLeaves.length
+  );
+
+  for (let i = 0; i < count; i++) {
+
+    const material = new T3.MeshBasicMaterial({
+      color: palette[
+        Math.floor(Math.random() * palette.length)
+      ],
+      side: T3.DoubleSide,
+      transparent: true,
+      opacity: 1,
+      depthWrite: false
+    });
+
+    const leaf = new T3.Mesh(
+      leafGeometry,
+      material
+    );
+
+    leaf.position.set(
+      origin.x + rnd(-0.85, 0.85),
+      origin.y + rnd(2.2, 3.4),
+      origin.z + rnd(-0.85, 0.85)
+    );
+
+    leaf.rotation.set(
+      rnd(0, PI),
+      rnd(0, PI),
+      rnd(-PI, PI)
+    );
+
+    leaf.scale.setScalar(rnd(0.8, 1.3));
+
+    sc.add(leaf);
+
+    fallingLeaves.push({
+      mesh: leaf,
+      age: 0,
+      speed: rnd(0.55, 0.95),
+      driftX: rnd(-0.15, 0.15),
+      driftZ: rnd(-0.15, 0.15),
+      spin: rnd(-2, 2),
+      phase: rnd(0, PI * 2)
+    });
+  }
+}
+
+[[-14,-8],[-17,6],[14,-12],[16,7],[-6,-17],[5,16],[-21,-2],[19,-3]].forEach(([x,z])=>{
+  const g=new T3.Group(),t=new T3.Mesh(new T3.CylinderGeometry(.18,.24,1.7,8),L(0x6B4938));t.position.y=.85;
+  const f=new T3.Mesh(new T3.SphereGeometry(1.2,16,12),L(0x5fae93));f.position.y=2.5;g.add(t,f);g.position.set(x,0,z);sc.add(g);
+  const o = { g, j: 0 };
+
+trees.push(o);
+
+g.userData.act = () => {
+
+  // 樹木晃動
+  o.j = 1;
+
+  // 樹葉飄落
+  dropLeaves(o);
+
+  // 播放樹葉沙沙聲
+  playTreeRustle();
+};
+  
+hitList.push(g);
+});
+
+
+/* scoreboard */
+const board=new T3.Group();board.position.set(7,0,-9.5);sc.add(board);
+[-1.2,1.2].forEach(x=>{const l=new T3.Mesh(new T3.BoxGeometry(.14,1.4,.14),L(0x1d2a50));l.position.set(x,.7,0);board.add(l)});
+const bx=new T3.Mesh(
+  new T3.BoxGeometry(3.6,2.1,.22),
+  L(0x1d2a50)
+);
+  
+  bx.position.y=2.45;
+  board.add(bx);
+/* ===== 記分板配色 ===== */
+
+const bt = (() => {
+
+  const c = document.createElement('canvas');
+  c.width = 680;
+  c.height = 400;
+
+  const g = c.getContext('2d');
+
+  // 整體底色：黑色
+  g.fillStyle = '#000000';
+  g.fillRect(0, 0, 680, 400);
+
+  // 三個分數區塊
+  const panels = [
+    {
+      name: '主隊',
+      score: '12',
+      x: 40,
+      w: 180,
+      color: '#355c97'
+    },
+    {
+      name: '局',
+      score: '3',
+      x: 280,
+      w: 120,
+      color: '#42464d'
+    },
+    {
+      name: '客隊',
+      score: '26',
+      x: 460,
+      w: 180,
+      color: '#c94c50'
+    }
+  ];
+
+  panels.forEach(p => {
+
+    // 白色標題
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.font = '700 34px "PingFang TC", sans-serif';
+
+    g.fillText(p.name, p.x + p.w / 2, 73);
+
+    // 分數背景
+    g.fillStyle = p.color;
+    g.fillRect(p.x, 107, p.w, 240);
+
+    // 白色分數
+    g.fillStyle = '#ffffff';
+    g.font = '800 140px ui-monospace, Menlo, monospace';
+
+    g.fillText(p.score, p.x + p.w / 2, 279);
+  });
+
+  return new T3.CanvasTexture(c);
+
+})();
+const bf=new T3.Mesh(new T3.PlaneGeometry(3.4,2),new T3.MeshLambertMaterial({map:bt}));bf.position.set(0,2.45,.12);board.add(bf);
+const bpx=new T3.Mesh(new T3.BoxGeometry(3.8,2.3,.6),ghost());bpx.position.set(0,2.45,0);board.add(bpx);
+board.userData.act=()=>{sfxBoard();openPad()};hitList.push(board);
+
+/* sky: sun/moon, clouds, stars */
+const sun=new T3.Mesh(new T3.CircleGeometry(11,32),new T3.MeshBasicMaterial({color:0xfff3a0,fog:false}));sc.add(sun);sun.userData.act=()=>{nextPhase();sfxSun()};hitList.push(sun);
+const clouds=[];
+for(let i=0;i<9;i++){const g=new T3.Group(),a=rnd(0,PI*2),r=rnd(100,140),parts=[];
+  for(let k=0;k<4;k++){const m=new T3.Mesh(new T3.SphereGeometry(rnd(5,8),12,10),new T3.MeshBasicMaterial({color:0xffffff,transparent:true,fog:false}));m.position.set(k*6-9,rnd(-1,2),rnd(-2,2));m.scale.y=.6;g.add(m);parts.push({m,v:new T3.Vector3(rnd(-1,1)*20,rnd(0,8),rnd(-1,1)*20),s:m.scale.clone()})}
+  g.position.set(Math.cos(a)*r,rnd(34,52),Math.sin(a)*r);sc.add(g);
+ const o = { g, parts, a, r, p: 99 };
+
+clouds.push(o);
+
+g.userData.act = () => {
+
+  if (o.p <= 12) return;
+
+  // 保留原本雲朵點擊後的動畫
+  o.p = 0;
+  sfxCloud();
+
+  // 新增：通知天氣系統
+  if (typeof window.vbWeatherTapCloud === 'function') {
+    window.vbWeatherTapCloud(i);
+  }
+
+};
+
+hitList.push(g);
+}
+
+/* ===== 星星與光暈 ===== */
+
+// 製作柔和的放射狀光暈貼圖
+const starGlowTexture = (() => {
+
+  const c = document.createElement('canvas');
+
+  c.width = 128;
+  c.height = 128;
+
+  const g = c.getContext('2d');
+
+  const gradient = g.createRadialGradient(
+    64, 64, 0,
+    64, 64, 64
+  );
+
+  gradient.addColorStop(
+    0,
+    'rgba(255,255,255,0.95)'
+  );
+
+  gradient.addColorStop(
+    0.15,
+    'rgba(255,255,255,0.65)'
+  );
+
+  gradient.addColorStop(
+    0.45,
+    'rgba(220,235,255,0.25)'
+  );
+
+  gradient.addColorStop(
+    1,
+    'rgba(220,235,255,0)'
+  );
+
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, 128, 128);
+
+  return new T3.CanvasTexture(c);
+
+})();
+// 夜空共用的圓形星點貼圖
+const skyTinyDotTex = (() => {
+
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+
+  const g = c.getContext('2d');
+
+  const f = g.createRadialGradient(
+    32, 32, 0,
+    32, 32, 30
+  );
+
+  f.addColorStop(0, 'rgba(255,255,255,1)');
+  f.addColorStop(.83, 'rgba(255,255,255,1)');
+  f.addColorStop(1, 'rgba(255,255,255,0)');
+
+  g.fillStyle = f;
+  g.fillRect(0, 0, 64, 64);
+
+  return new T3.CanvasTexture(c);
+
+})();
+const stars = [];
+
+for (let i = 0; i < 530; i++) {
+
+  const d = new T3.Vector3(
+    rnd(-1, 1),
+    rnd(0.12, 1),
+    rnd(-1, 1)
+  ).normalize().multiplyScalar(185);
+
+  // 保留原本的星星
+  const s = new T3.Sprite(
+    new T3.SpriteMaterial({
+      color: 0xffffff,
+      map: skyTinyDotTex,
+      transparent: true,
+      fog: false,
+      depthWrite: false
+    })
+  );
+
+  s.position.copy(d);
+  const baseSize =
+  i < 70 ? 2.2 : rnd(.65, 1.25);
+
+s.scale.set(baseSize, baseSize, 1);
+
+  const o = {
+  s,
+  pop: 0,
+  ph: rnd(0, 6),
+  halo: null,
+
+  // 記住星星的原始大小和位置
+  baseSize,
+  home: d.clone(),
+  birthdayTarget: null
+};
+
+  // 點擊星星時
+  s.userData.act = () => {
+
+    o.pop = 1;sfxStar();
+
+    // 第一次被點擊時才建立光暈
+    if (!o.halo) {
+
+      o.halo = new T3.Sprite(
+        new T3.SpriteMaterial({
+          map: starGlowTexture,
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0,
+          blending: T3.AdditiveBlending,
+          depthWrite: false,
+          fog: false
+        })
+      );
+
+      o.halo.position.copy(s.position);
+      o.halo.scale.set(4.5, 4.5, 1);
+
+      sc.add(o.halo);
+    }
+  };
+
+  sc.add(s);
+  stars.push(o);
+  // 只保留原本 70 顆星星的點擊互動
+if (i < 70) hitList.push(s);
+}
+
+/* real-style volleyball: 18 panels = 6 groups of 3 strips, groups alternate direction */
+const BR=.34;
+const ballTex=(()=>{const w=1024,h=512,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),im=g.createImageData(w,h),d=im.data;
+  const Y=[242,216,74],B=[47,98,176],S=[24,44,92];
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const ph=i/w*PI*2,th=j/h*PI,n=[-Math.cos(ph)*Math.sin(th),Math.cos(th),Math.sin(ph)*Math.sin(th)];
+    const a=n.map(Math.abs);let f=0;if(a[1]>a[f])f=1;if(a[2]>a[f])f=2;
+    const o=(f+1)%3,u=n[o]/a[f],au=Math.abs(u);
+    const sec=Math.max(a[(f+1)%3],a[(f+2)%3]);
+    const strip=u<-1/3?0:u>1/3?2:1,even=(f*2+(n[f]>0?0:1))%2===0;
+    let col=(strip===1)===even?B:Y;
+    const sd=Math.min(Math.abs(au-1/3),(a[f]-sec)/a[f]*.6);
+    const k=Math.max(0,1-sd/.035);
+    const k2=k*k*(3-2*k);
+    const p=(j*w+i)*4;
+    for(let q=0;q<3;q++)d[p+q]=col[q]*(1-k2)+S[q]*k2;d[p+3]=255}
+  g.putImageData(im,0,0);return new T3.CanvasTexture(c)})();
+ballTex.anisotropy=4;
+const ball=new T3.Mesh(new T3.SphereGeometry(BR,48,32),new T3.MeshLambertMaterial({map:ballTex}));sc.add(ball);ball.position.set(-3,BR,2);
+const bpr=new T3.Mesh(new T3.SphereGeometry(BR*1.8,10,8),ghost());bpr.userData.act=()=>{};bpr.userData.ball=1;ball.add(bpr);hitList.push(bpr);
+const shadow=new T3.Mesh(new T3.CircleGeometry(BR*1.1,24),new T3.MeshBasicMaterial({color:0x0a1a40,transparent:true,opacity:.3,depthWrite:false}));shadow.rotation.x=-PI/2;sc.add(shadow);
+const bv=new T3.Vector3(),b={sq:0,sp:false,armed:0,drag:false,combo:0,last:0,vx:0,vz:0};
+const rings=[];let shake=0;
+const G=16;
+// 指定落點的殺球飛行狀態
+let spikeFlight = null;
+const machineTrail = new T3.Mesh(
+  new T3.ConeGeometry(.13, 1, 12),
+  new T3.MeshBasicMaterial({ color: 0xfffaf0, transparent: true, opacity: .62, depthWrite: false })
+);
+const trailAxis = new T3.Vector3();
+const trailUp = new T3.Vector3(0, 1, 0);
+machineTrail.visible = false;
+sc.add(machineTrail);
+
+function addSpikeRing(p, inner, outer, color) {
+  const r = new T3.Mesh(new T3.RingGeometry(inner, outer, 32),
+    new T3.MeshBasicMaterial({ color, transparent: true, side: T3.DoubleSide, depthWrite: false }));
+  r.rotation.x = -PI / 2;
+  r.position.set(p.x, .06, p.z);
+  sc.add(r);
+  rings.push({ r, t: 0 });
+}
+
+let hover = null;
+let glowA = 0;
+
+const spikeGlow = new T3.Mesh(
+  new T3.PlaneGeometry(8.1, 8.6),
+  new T3.MeshBasicMaterial({
+    color: 0xffd070,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: T3.AdditiveBlending
+  })
+);
+spikeGlow.rotation.x = -PI / 2;
+spikeGlow.position.y = 0.05;
+sc.add(spikeGlow);
+  
+/* time of day: 24h = 3 min. dawn 3h, morning 4h, noon 2h, afternoon 3h, dusk 2h, night 10h */
+const K=[[4.5,'#101a40','#4b5aa6',.12,.9,.8,.15],[5.5,'#f0a98e','#ffd2c6',.25,.5,0,.7],[7.5,'#9fd3e8','#fff1e6',.35,.15,0,.9],[10,'#62bfe8','#ffffff',.4,0,0,1],[13,'#58b8e6','#ffffff',.4,0,0,1],[15,'#6cc2e8','#fff6ea',.38,.05,0,1],[16.5,'#f2b98d','#ffe0bf',.35,.35,0,.8],[17.8,'#ee8d6c','#f5a68a',.28,.75,0,.6],[18.8,'#5d4f8d','#8d78a8',.18,.9,.2,.4],[19.8,'#101a40','#4b5aa6',.12,1,.8,.15],[28.5,'#101a40','#4b5aa6',.12,.9,.8,.15]];
+const SC=[[5,'#ffb48a'],[7,'#ffd89a'],[9.5,'#fff3a0'],[13,'#fff6b8'],[15.5,'#ffe48a'],[17.5,'#ff9a5a'],[18.5,'#ff7a4a']];
+const PS=[4.5,7.5,11.5,13.5,16.5,18.5];
+const seg=(A,u)=>{let i=0;while(i<A.length-2&&u>=A[i+1][0])i++;const a=A[i],c=A[i+1];return [a,c,Math.min(1,Math.max(0,(u-a[0])/(c[0]-a[0])))]};
+const cA=new T3.Color(),cB=new T3.Color();
+const mixc=(h1,h2,t)=>cA.set(h1).lerp(cB.set(h2),t);
+let Tm=rnd(0,24),tgt=null,glowV=0,starV=0,cloudV=1;
+
+// 時段切換動畫
+let phaseStart = Tm;
+let phaseElapsed = 0;
+let phaseDuration = 9
+// 球場的一天 = 現實中的一小時
+const CYCLE_SECONDS = 3600;
+  
+function nextPhase() {
+
+  // 過渡期間不重複觸發
+  if (tgt !== null) return;
+
+  const h = Tm % 24;
+  const u = h < 4.5 ? h + 24 : h;
+
+  let n = PS.find(v => v > u + 0.01);
+  if (n === undefined) n = 28.5;
+
+  // 記住起點與終點
+  phaseStart = Tm;
+  tgt = Tm + (n - u);
+
+  phaseElapsed = 0;
+
+// 時段距離越遠，過渡時間越長
+phaseDuration = Math.min(
+  40,
+  Math.max(20, (n - u) * 6)
+);
+}
+function skyStep(dt){
+  if (tgt !== null) {
+
+  phaseElapsed += dt;
+
+  const t = Math.min(
+    1,
+    phaseElapsed / phaseDuration
+  );
+
+  // 平滑加速、再平滑減速
+  const smooth = t * t * (3 - 2 * t);
+
+  Tm = phaseStart + (tgt - phaseStart) * smooth;
+
+  if (t >= 1) {
+    Tm = tgt;
+    tgt = null;
+  }
+
+} else {
+
+  // 沒有點擊時，維持原本自然流動的時間
+  Tm += (24 / CYCLE_SECONDS) * dt;
+}
+  const h=Tm%24,u=h<4.5?h+24:h,[a,c,t]=seg(K,u),Lv=i=>a[i]+(c[i]-a[i])*t;
+  const sk=mixc(a[1],c[1],t).clone();sc.background.copy(sk);sc.fog.color.copy(sk);
+  const ti=mixc(a[2],c[2],t).clone();amb.color.copy(ti);sunL.color.copy(ti);sunL.intensity=Lv(3);
+  glowV=Lv(4);starV=Lv(5);cloudV=Lv(6);
+  const isSun=u>=5&&u<18.5,p=isSun?(u-5)/13.5:(((u<5?u+24:u))-18.5)/10.5,sn=Math.sin(PI*Math.min(1,Math.max(0,p)));
+  sun.position.set(-Math.cos(PI*p)*150,sn*110+2,-90);sun.lookAt(0,0,0);sun.visible=sn>.03;
+  if(isSun){const [s1,s2,tt]=seg(SC,u);sun.material.color.copy(mixc(s1[1],s2[1],tt))}else sun.material.color.set('#f4f4ff');
+  sunL.position.copy(sun.position).normalize().multiplyScalar(40)}
+
+/* camera orbit (own implementation) */
+
+// 攝影機目前狀態與目標狀態
+const cs = {
+  th: -0.55,
+  ph: 1.0,
+  d: 27,
+  tilt: 0
+};
+
+const ct = {
+  th: -0.55,
+  ph: 1.0,
+  d: 27,
+  tilt: 0
+};
+
+const tgtP = new T3.Vector3(0, 1, 0);
+
+const cameraForward = new T3.Vector3();
+const cameraRight = new T3.Vector3();
+const cameraAim = new T3.Vector3();
+const cameraUp = new T3.Vector3(0, 1, 0);
+
+function applyOrbitDrag(orbit, dx, dy) {
+  orbit.th -= dx * .006;
+  if (dy < 0 && orbit.ph >= 1.4) {
+    orbit.tilt = Math.min(1, orbit.tilt - dy * .005);
+  } else if (dy >= 0 && orbit.tilt > 0) {
+    orbit.tilt = Math.max(0, orbit.tilt - dy * .005);
+  } else {
+    orbit.ph = Math.max(.25, Math.min(1.4, orbit.ph - dy * .005));
+  }
+}
+
+function camStep() {
+tgtP.y += ((hover ? 4 : 1) - tgtP.y) * 0.05;
+  
+  // 攝影機平滑移動
+  cs.th += (ct.th - cs.th) * 0.18;
+  cs.ph += (ct.ph - cs.ph) * 0.18;
+  cs.d += (ct.d - cs.d) * 0.18;
+  cs.tilt += (ct.tilt - cs.tilt) * 0.18;
+
+  // 環繞球場的位置
+  cam.position.set(
+    tgtP.x + cs.d * Math.sin(cs.ph) * Math.sin(cs.th),
+    tgtP.y + cs.d * Math.cos(cs.ph),
+    tgtP.z + cs.d * Math.sin(cs.ph) * Math.cos(cs.th)
+  );
+
+  // 保留殺球的攝影機震動
+  if (shake > 0.01) {
+    cam.position.x += rnd(-1, 1) * shake;
+    cam.position.y += rnd(-1, 1) * shake;
+    shake *= 0.92;
+  }
+
+  // 計算觀看方向
+  cameraForward.subVectors(tgtP, cam.position).normalize();
+
+  cameraRight.crossVectors(
+    cameraForward,
+    cameraUp
+  ).normalize();
+
+  // 讓攝影機可以抬頭與低頭
+  cameraForward.applyAxisAngle(
+    cameraRight,
+    cs.tilt
+  );
+
+  cameraAim.copy(cam.position).add(cameraForward);
+
+  cam.lookAt(cameraAim);
+}
+function resize(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+/* picking & pointer */
+const ray=new T3.Raycaster(),m2=new T3.Vector2(),cv=$('#c'),plane=new T3.Plane(new T3.Vector3(0,1,0),-1.6),pt=new T3.Vector3();
+const ndc=e=>m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
+function pick(e){ndc(e);ray.setFromCamera(m2,cam);
+  for(const x of ray.intersectObjects(hitList,true)){let o=x.object;while(o&&!o.userData.act&&!o.userData.block)o=o.parent;if(o)return o.userData.act?o:null}return null}
+const ptrs=new Map();let st=null,pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);$('#tip').style.opacity=0;
+  if(ptrs.size===2){const [p,q]=[...ptrs.values()];pinch=Math.hypot(p[0]-q[0],p[1]-q[1]);st=null;return}
+  st={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,o:pick(e),moved:false,t:performance.now()}});
+/* ===== 滑鼠與觸控拖曳 ===== */
+
+cv.addEventListener('pointermove', e => {
+
+  if (ptrs.has(e.pointerId)) {
+    ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  }
+
+  // 手機雙指縮放
+  if (ptrs.size === 2) {
+
+    const [p, q] = [...ptrs.values()];
+
+    const d = Math.hypot(
+      p[0] - q[0],
+      p[1] - q[1]
+    );
+
+    if (d > 0 && pinch > 0) {
+      ct.d = Math.min(
+        60,
+        Math.max(8, ct.d * pinch / d)
+      );
+    }
+
+    pinch = d;
+    return;
+  }
+
+  // 沒有拖曳時，檢查滑鼠指向的物件
+  if (!st) {
+    if (!e.buttons) {
+      cv.style.cursor = pick(e)
+        ? 'pointer'
+        : 'default';
+    }
+    return;
+  }
+
+  const dx = e.clientX - st.lx;
+  const dy = e.clientY - st.ly;
+
+  // 判斷是否開始拖曳
+  if (
+    !st.moved &&
+    Math.hypot(
+      e.clientX - st.x,
+      e.clientY - st.y
+    ) > 6
+  ) {
+
+    st.moved = true;
+
+    // 如果正在拖曳排球
+    if (
+      st.o &&
+      st.o.userData.ball &&
+      !(
+         typeof window.worldMachineIsPracticing === 'function' &&
+         window.worldMachineIsPracticing()
+       )
+     ) {
+
+      b.drag = true;
+      spikeFlight = null;
+      hover = null;
+      b.sp = false;
+      b.armed = 0;
+      b.combo = 0;
+
+      bv.set(0, 0, 0);
+
+      b.vx = 0;
+      b.vz = 0;
+
+      b.lt = performance.now();
+      b.lastMove = b.lt;
+    }
+  }
+
+  if (!st.moved) return;
+
+  // 排球拖曳
+  if (b.drag) {
+
+    ndc(e);
+    ray.setFromCamera(m2, cam);
+
+    if (ray.ray.intersectPlane(plane, pt)) {
+
+      const nx = pt.x;
+      const nz = pt.z;
+      const now = performance.now();
+
+      const dt = Math.max(
+        0.008,
+        (now - (b.lt || now)) / 1000
+      );
+
+      b.lt = now;
+      b.lastMove = now;
+
+      b.vx =
+        b.vx * 0.6 +
+        (nx - ball.position.x) / dt * 0.4;
+
+      b.vz =
+        b.vz * 0.6 +
+        (nz - ball.position.z) / dt * 0.4;
+
+      ball.position.x = nx;
+      ball.position.z = nz;
+    }
+
+  } else {
+
+    applyOrbitDrag(ct, dx, dy);
+  }
+
+  st.lx = e.clientX;
+  st.ly = e.clientY;
+});
+
+// 接下來是原本的放手事件
+const end=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=0;if(!st)return;
+  if (b.drag) {
+  b.drag = false;
+
+  const speed = Math.hypot(b.vx, b.vz);
+
+  // 判斷玩家是否在移動中快速放手
+  const isQuickRelease =
+    performance.now() - (b.lastMove || 0) < 120;
+
+  if (isQuickRelease && speed > 5) {
+    // 快速甩球：保留向前拋出的效果
+    const k = Math.min(1, 22 / speed);
+
+    bv.set(
+      b.vx * k,
+      Math.min(6.5, 1.5 + speed * 0.16),
+      b.vz * k
+    );
+
+  } else {
+    // 輕放：不額外向上拋球
+    // 保留少量水平速度，讓球自然停下
+    bv.set(
+      b.vx * 0.15,
+      0,
+      b.vz * 0.15
+    );
+  }
+
+  b.sp = false;
+  b.armed = 0;
+  b.combo = 0;
+
+  b.vx = 0;
+  b.vz = 0;
+  b.lt = 0;
+  b.lastMove = 0;
+}
+  else if (!st.moved && e.type === 'pointerup') {
+  // 擊球練習期間，畫布點擊不觸發舊版排球操作
+if (
+  typeof window.worldMachineIsPracticing === 'function' &&
+  window.worldMachineIsPracticing()
+) {
+  st = null;
+  return;
+}
+
+  // 點擊原有互動物件
+  if (st.o) {
+
+    if (st.o.userData.ball) {
+      hit();
+    } else {
+      st.o.userData.act();
+    }
+
+  } else {
+
+    // 點擊球場地面
+    const spot = courtPoint(e);
+
+    if (spot) {
+
+      // 優先判斷排球是否需要找回
+      if (ballNeedsRecall()) {
+
+        recallBall(spot);
+
+      } else if (b.armed > 0) {
+
+        // 排球準備殺球時，點擊地面指定落點
+        startSpike(spot);
+      }
+    }
+  }
+}
+  st=null};
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+cv.addEventListener('wheel',e=>{e.preventDefault();ct.d=Math.min(60,Math.max(8,ct.d*Math.exp(e.deltaY*.001)))},{passive:false});
+cv.addEventListener('dblclick', e => {
+  if (pick(e)) return;
+  ct.th = -0.55;
+  ct.ph = 1.0;
+  ct.d = 27;
+  ct.tilt = 0;
+});
+  
+/* ball hit logic: tap 3 times quickly -> very high bounce, tap once more -> spike */
+function popText(t){const d=$('#tip');d.textContent=t;d.style.opacity=1;clearTimeout(popText.h);popText.h=setTimeout(()=>d.style.opacity=0,1800)}
+
+  /* ===== 定點殺球與排球找回系統 ===== */
+
+// 判斷玩家點擊的球場位置
+function courtPoint(e) {
+
+  ndc(e);
+  ray.setFromCamera(m2, cam);
+
+  // 偵測球場內側與外側地面
+  const hits = ray.intersectObjects(
+    [court.children[1], court.children[0]],
+    false
+  );
+
+  return hits.length
+    ? hits[0].point.clone()
+    : null;
+}
+
+
+// 判斷排球是否已經飛遠或離開視野
+function ballNeedsRecall() {
+
+  const p = ball.position;
+
+  // 球離球場中心太遠
+  const far = Math.hypot(p.x, p.z) > 24;
+
+  // 球已經離開主要球場範圍
+  const outside =
+    Math.abs(p.x) > 10 ||
+    Math.abs(p.z) > 5.5;
+
+  // 判斷是否還在攝影機畫面內
+  const q = p.clone().project(cam);
+
+  const offscreen =
+    Math.abs(q.x) > 1.05 ||
+    Math.abs(q.y) > 1.05 ||
+    q.z < -1 ||
+    q.z > 1;
+
+  return far || (outside && offscreen);
+}
+
+
+// 讓遺失的排球回到點擊位置
+function recallBall(point) {
+
+  spikeFlight = null;
+
+  bv.set(0, 0, 0);
+
+  ball.position.set(
+    point.x,
+    BR,
+    point.z
+  );
+
+  b.drag = false;
+  b.sp = false;
+  b.armed = 0;
+  b.combo = 0;
+  b.sq = 0.12;
+  sfxRecall();
+  popText('球回來了！');
+}
+
+
+// 發動指定落點殺球
+function startSpike(point) {
+
+  const p = ball.position;
+
+  if (b.armed <= 0) return;
+
+  // 球需要先高過球網
+  if (p.y < 2.85) {
+    popText('先讓球高過球網，再點對面場地！');
+    return;
+  }
+
+  // 目標必須在球網另一側的有效場區
+  if (
+    Math.abs(point.x) > 8.8 ||
+    Math.abs(point.z) > 4.3 ||
+    Math.abs(point.x) < 0.7 ||
+    p.x * point.x >= 0
+  ) {
+    popText('請點球網另一側的場內落點！');
+    return;
+  }
+
+  // 記錄起點與目的地
+  const from = p.clone();
+
+  const to = new T3.Vector3(
+    point.x,
+    BR,
+    point.z
+  );
+
+
+  // 算出球穿過球網所在平面的時間比例
+  const cross = -from.x / (to.x - from.x);
+
+  // 確認路線會通過球網兩柱之間
+  const netZ =
+    from.z + (to.z - from.z) * cross;
+
+  if (Math.abs(netZ) > 4.5) {
+    popText('請選擇能穿過球網兩柱之間的落點！');
+    return;
+  }
+// ===== 確認直線殺球能越過球網 =====
+
+// 計算排球經過球網時的球心高度
+const netCrossY =
+  from.y + (BR - from.y) * cross;
+
+// 球網高度 + 排球半徑 + 安全距離
+const minNetY = 2.43 + BR + 0.12;
+
+if (netCrossY < minNetY) {
+
+  popText('球還不夠高，或落點太靠近球網！');
+
+  return;
+}
+  beginSpikeFlight(from, to);
+  sfxWhoosh();
+  popText('殺球！');
+}
+
+function beginSpikeFlight(from, to, machine = false) {
+  const dist = Math.hypot(to.x - from.x, to.z - from.z);
+  const cross = T3.MathUtils.clamp(-from.x / (to.x - from.x), .01, .99);
+  // 練習托球位置可變。僅在直線會擦網時，略抬高中段球路。
+  const clearance = 2.43 + BR + .12 - T3.MathUtils.lerp(from.y, to.y, cross);
+  const lift = machine ? Math.max(0, clearance) / (4 * cross * (1 - cross)) : 0;
+  spikeFlight = {
+    from, to, machine, cross, lift, elapsed: 0,
+    duration: T3.MathUtils.clamp(dist / 18, .42, .65)
+  };
+
+  b.armed = 0;
+  b.combo = 0;
+  b.sp = false;
+
+  bv.set(0, 0, 0);
+  b.sq = 0.2;
+  hover = null;
+}
+
+
+/* ===== 排球點擊與三連擊 ===== */
+
+function hit() {
+
+  if (spikeFlight) return;
+
+// 擊球練習使用準心與 Space。
+// 不觸發一般球場的三連擊。
+if (
+  typeof window.worldMachineOnBallHit === 'function' &&
+  window.worldMachineOnBallHit()
+) {
+  return;
+}
+
+  const now = performance.now();
+  // 超過 1.5 秒重置連擊
+  if (now - b.last > 1500) {
+    b.combo = 0;
+  }
+
+  b.last = now;
+
+  // 原本第四次點球的操作仍然可以自動殺球
+  if (b.armed > 0) {
+
+    startSpike(
+      new T3.Vector3(
+        ball.position.x >= 0 ? -4 : 4,
+        BR,
+        Math.max(
+          -3.5,
+          Math.min(
+            3.5,
+            ball.position.z + rnd(-1, 1)
+          )
+        )
+      )
+    );
+
+    return;
+  }
+
+  b.combo++;sfxTap(b.combo);
+  
+  // 三種擊球高度
+  const heights = [
+    1.5,
+    2.4,
+    3.8
+  ];
+
+  const rise = Math.max(
+    0.25,
+    heights[Math.min(b.combo, 3) - 1]
+      - ball.position.y
+  );
+
+  bv.set(
+    rnd(-0.8, 0.8),
+    Math.sqrt(2 * G * rise),
+    rnd(-0.8, 0.8)
+  );
+
+  b.sp = false;
+  b.sq = 0.15;
+
+// 第三次擊球後開放指定落點
+  if (b.combo >= 3) {
+    sfxRise();
+
+  hover = { y: 8, t: 0 };
+
+  bv.set(
+    bv.x * 0.3,
+    0,
+    bv.z * 0.3
+  );
+
+  b.armed = 60;
+  b.combo = 0;
+
+  popText('球停在空中了，點對面的場地殺球！');
+}
+  
+}
+function stepBall(dt){
+  const p=ball.position;
+  machineTrail.visible = false;
+  // 指定落點殺球
+if (spikeFlight) {
+
+  const f = spikeFlight;
+
+  f.elapsed = Math.min(
+    f.duration,
+    f.elapsed + dt
+  );
+
+  const u = f.elapsed / f.duration;
+
+  // ===== 直線殺球軌跡 =====
+
+// 剛開始就有速度，接近地面時逐漸加快
+const progress = u * (0.65 + 0.35 * u);
+
+// X、Y、Z 使用相同進度
+// 讓排球沿著一條斜直線飛向指定落點
+p.lerpVectors(
+  f.from,
+  f.to,
+  progress
+);
+
+  if (f.machine) {
+    p.y += 4 * f.lift * progress * (1 - progress);
+    if (progress > Math.max(.48, f.cross) && u < 1) {
+      trailAxis.subVectors(f.from, f.to);
+      trailAxis.y -= 4 * f.lift * (1 - 2 * progress);
+      trailAxis.normalize();
+      const length = Math.min(1.5, (progress - Math.max(.48, f.cross)) * 9);
+      machineTrail.visible = true;
+      machineTrail.scale.y = length;
+      machineTrail.position.copy(p).addScaledVector(trailAxis, BR * .7 + length / 2);
+      machineTrail.quaternion.setFromUnitVectors(trailUp, trailAxis);
+    }
+  }
+
+  // 保留排球旋轉
+  ball.rotation.z += dt * 8;
+
+  // 殺球抵達指定地面位置
+  if (u >= 1) {
+
+    spikeFlight = null;
+
+    // 恢復原本的殺球落地特效與反彈
+    b.sp = f.machine ? 'machine' : true;
+
+    bv.set(
+      (f.to.x - f.from.x) / f.duration * 0.22,
+      -12,
+      (f.to.z - f.from.z) / f.duration * 0.22
+    );
+  }
+} else if (hover) {
+  hover.t += dt;
+  p.y += (hover.y + Math.sin(hover.t * 2) * 0.12 - p.y) * Math.min(1, dt * 3);
+  p.x += bv.x * dt;
+  p.z += bv.z * dt;
+  bv.x *= Math.exp(-2 * dt);
+  bv.z *= Math.exp(-2 * dt);
+  b.armed =
+  typeof window.worldMachineIsPracticing === 'function' &&
+  window.worldMachineIsPracticing()
+    ? 0
+    : 60;
+  if (hover.t > 25) { hover = null; b.armed = 0; }
+} else if (b.drag) {
+
+  p.y += (1.6 - p.y) * 0.25;
+
+} else {
+    bv.y-=G*dt*(b.sp?.45:1);p.addScaledVector(bv,dt);b.armed=Math.max(0,b.armed-dt);
+    const on=p.y<=BR+.001;
+if(p.y<=BR){p.y=BR;b.armed=0;
+  if (bv.y < -2.5) window.islandSeason?.bounce(p);
+
+// 發球機練習：通知這顆球已經落地
+if (typeof window.worldMachineOnBallGround === 'function') {
+  window.worldMachineOnBallGround();
+}
+    if (b.sp) {
+      const machineImpact = b.sp === 'machine';
+      b.sp = false;
+      bv.y = -bv.y * .85;
+      b.sq = .6;
+      shake = 1.4;
+      netAmp = .35;
+      sfxSpike();
+      if (!machineImpact && typeof window.worldOnValidSpike === 'function') {
+        window.worldOnValidSpike();
+      }
+      addSpikeRing(p, .4, .6, 0xffffff);
+      if (machineImpact) addSpikeRing(p, .73, .78, 0xffdc91);
+    } else if (bv.y < -2.5) {
+      sfxBounce(Math.min(1, -bv.y / 12));
+      bv.y *= -.72;
+      b.sq = .22;
+    } else {
+      bv.y = 0;
+    }
+
+// 排球落地後逐漸失去水平動能
+const friction = Math.exp(-3.8 * dt);
+
+bv.x *= friction;
+bv.z *= friction;
+
+// 當球的速度已經非常低，就讓它完全靜止
+if (
+  Math.abs(bv.y) < 0.25 &&
+  Math.hypot(bv.x, bv.z) < 0.12
+) {
+  bv.set(0, 0, 0);
+}
+}
+    
+    if(Math.abs(p.x)<BR&&Math.abs(p.z)<4.95&&p.y>1.43-BR&&p.y<2.43+BR){bv.x=Math.sign(p.x||1)*Math.abs(bv.x)*.3;p.x=Math.sign(p.x||1)*(BR+.01);netAmp=Math.min(.35,.1+Math.abs(bv.length())*.01)}
+    [-1,1].forEach(s=>{const dx=p.x,dz=p.z-s*5.1,d=Math.hypot(dx,dz),mn=.13+BR;if(d<mn&&p.y<2.6){const nx=dx/d,nz=dz/d,vn=bv.x*nx+bv.z*nz;p.x+=nx*(mn-d);p.z+=nz*(mn-d);if(vn<0){bv.x-=1.6*vn*nx;bv.z-=1.6*vn*nz}}});
+    const sp=Math.hypot(bv.x,bv.z);if(sp>.05&&on){const ax=new T3.Vector3(bv.z,0,-bv.x).normalize();ball.rotateOnWorldAxis(ax,sp*dt/BR)}
+    else if(!on&&sp>.05){const ax=new T3.Vector3(bv.z,0,-bv.x).normalize();ball.rotateOnWorldAxis(ax,sp*dt/BR*.5)}
+  }
+  b.sq*=Math.exp(-9*dt);ball.scale.set(1+b.sq,1-b.sq,1+b.sq);
+  shadow.position.set(p.x,.045,p.z);const k=1/(1+(p.y-BR)*.25);shadow.scale.set(k,k,k);shadow.material.opacity=.3*k*(1-.65*(window.islandSeason?.overcast || 0))}
+
+/* animation loop */
+  
+/* ===== 生日彩蛋：雙燭火 1.5 秒內熄滅 ===== */
+
+const BDAY_WINDOW_MS = 1500;
+
+const candleBlowAt = [-Infinity, -Infinity];
+
+const bday = {
+  active: false, t: 0, lit: false,
+  glow: 0, fireBurst: 0, starFlash: 0,
+  flash: 0, magic: 0, theme: null, next: 0,
+  heart: false, finale: false, meteors: false,
+  lantern: false, ribbon2: false, ribbon3: false
+};
+
+const bdayShade = $('#bdayShade');
+const bdayPink = new T3.Color(0xffb8cb);
+const bdayGold = new T3.Color(0xffe0aa);
+
+// 記錄兩根燭火被熄滅的實際時間
+function registerCandleBlow(index) {
+
+  if (bday.active) return;
+
+  const now = performance.now();
+
+  candleBlowAt[index] = now;
+
+  const other = 1 - index;
+
+  if (
+    now - candleBlowAt[other] <= BDAY_WINDOW_MS &&
+    flames.every(f => f.t < 4.5)
+  ) {
+    startBirthday();
+  }
+}
+
+
+/* ===== 生日彩帶：批次渲染 ===== */
+
+const ribbonGeo = new T3.PlaneGeometry(0.17, 0.42);
+
+const ribbonMat = new T3.MeshBasicMaterial({
+  color: 0xffffff,
+  side: T3.DoubleSide,
+  transparent: true,
+  opacity: 0.92,
+  depthWrite: false
+});
+
+const ribbonCount = 110;
+
+const ribbonMesh = new T3.InstancedMesh(
+  ribbonGeo,
+  ribbonMat,
+  ribbonCount
+);
+
+ribbonMesh.frustumCulled = false;
+ribbonMesh.visible = false;
+
+sc.add(ribbonMesh);
+
+const ribbonDummy = new T3.Object3D();
+
+const ribbonColors = [
+  0xe0a176,
+  0xf2e06b,
+  0x52aed4,
+  0xe8a39a,
+  0xffffff,
+  0x8bbba9
+];
+
+let ribbons = [];
+
+// 產生生日彩帶
+function burstBirthdayRibbons() {
+
+  ribbons = [];
+
+  for (let i = 0; i < ribbonCount; i++) {
+
+    ribbons.push({
+      x: rnd(-8.5, 8.5),
+      y: rnd(5, 10),
+      z: rnd(-4.5, 4.5),
+
+      vx: rnd(-2, 2),
+      vy: rnd(3, 7),
+      vz: rnd(-1.3, 1.3),
+
+      rx: rnd(0, PI * 2),
+      ry: rnd(0, PI * 2),
+      rz: rnd(0, PI * 2),
+
+      spin: rnd(-5, 5),
+      age: 0
+    });
+
+    ribbonMesh.setColorAt(
+      i,
+      new T3.Color(
+        ribbonColors[i % ribbonColors.length]
+      )
+    );
+  }
+
+  ribbonMesh.instanceColor.needsUpdate = true;
+  ribbonMesh.visible = true;
+}
+
+// 彩帶飄落
+function birthdayRibbonStep(dt) {
+
+  if (!ribbonMesh.visible) return;
+
+  let moving = false;
+
+  ribbons.forEach((r, i) => {
+
+    r.age += dt;
+
+    r.vy = Math.max(
+      -2.8,
+      r.vy - 8 * dt
+    );
+
+    r.x += r.vx * dt;
+    r.y = Math.max(0.13, r.y + r.vy * dt);
+    r.z += r.vz * dt;
+
+    r.rx += r.spin * dt;
+    r.rz += r.spin * 0.7 * dt;
+
+    if (r.y <= 0.13) {
+      r.vy = 0;
+      r.vx *= 0.94;
+      r.vz *= 0.94;
+    }
+
+    if (r.age < 10) moving = true;
+
+    ribbonDummy.position.set(
+      r.x,
+      r.y,
+      r.z
+    );
+
+    ribbonDummy.rotation.set(
+      r.rx,
+      r.ry,
+      r.rz
+    );
+
+    ribbonDummy.scale.setScalar(
+      Math.min(
+        1,
+        Math.max(0.001, (10 - r.age) / 2)
+      )
+    );
+
+    ribbonDummy.updateMatrix();
+
+    ribbonMesh.setMatrixAt(
+      i,
+      ribbonDummy.matrix
+    );
+  });
+
+  ribbonMesh.instanceMatrix.needsUpdate = true;
+
+  if (!moving) {
+    ribbonMesh.visible = false;
+  }
+}
+
+/* ===== 生日彩蛋 v2：天燈、煙火、樹開花 ===== */
+
+const BDAY_TEXT = '生日快樂';   // 每盞天燈一個字，最多 6 字
+const BDAY_LENGTH = 20;        // 整段彩蛋長度（秒）
+
+const BDAY_THEMES = [
+  { sky: 0xffb8cb, light: 0xffe0aa, fw: [0xffd36e, 0xffb35a, 0xfff1c9, 0xff8fb0] },
+  { sky: 0xa9d4ff, light: 0xd8f0ff, fw: [0x7fe3ff, 0x9aa8ff, 0xc7a6ff, 0xffffff] },
+  { sky: 0xffa88f, light: 0xffd2a0, fw: [0xff8a5c, 0xffc15e, 0xff6f91, 0xfff0c8] },
+  { sky: 0xffc6e6, light: 0xfff0d0, fw: [0xff9ec7, 0xa6e3c8, 0xfff09a, 0x9fd2ff] }
+];
+
+const MAGIC_SKY = new T3.Color(0x211a52);
+const MAGIC_LIGHT = new T3.Color(0x8d86d8);
+const FW_WARM = new T3.Color(0xffd9a0);
+const FW_WHITE = new T3.Color(0xffffff);
+const bdayTmp = new T3.Color();
+const c01 = x => Math.max(0, Math.min(1, x));
+const sm01 = x => x * x * (3 - 2 * x);
+const easeOutBack = x => {
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+};
+
+/* ---------- 樹冠表面的小黃花 ---------- */
+
+const flowerTex = (() => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 64;
+  const g = canvas.getContext('2d');
+  for (let i = 0; i < 5; i++) {
+    const a = i * PI * 2 / 5;
+    g.beginPath();
+    g.arc(32 + Math.cos(a) * 12, 32 + Math.sin(a) * 12, 10, 0, PI * 2);
+    g.fillStyle = '#f8dc64';
+    g.fill();
+  }
+  g.beginPath();
+  g.arc(32, 32, 7, 0, PI * 2);
+  g.fillStyle = '#fff2bf';
+  g.fill();
+  return new T3.CanvasTexture(canvas);
+})();
+
+const FLOWERS_PER_TREE = 46;
+const flowerDummy = new T3.Object3D();
+
+const flowerSets = trees.map(tree => {
+  const mesh = new T3.InstancedMesh(
+    new T3.PlaneGeometry(.38, .38),
+    new T3.MeshBasicMaterial({ map: flowerTex, transparent: true, alphaTest: .3, side: T3.DoubleSide }),
+    FLOWERS_PER_TREE
+  );
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+
+  const pts = [];
+  for (let i = 0; i < FLOWERS_PER_TREE; i++) {
+    const n = new T3.Vector3();
+    for (let tries = 0; tries < 30; tries++) {
+      n.set(rnd(-1, 1), rnd(-.25, 1), rnd(-1, 1)).normalize();
+      if (pts.every(p => p.n.dot(n) < .93)) break;   // 彼此不要太近
+    }
+    const q = new T3.Quaternion().setFromUnitVectors(new T3.Vector3(0, 0, 1), n);
+    q.premultiply(new T3.Quaternion().setFromAxisAngle(n, rnd(0, PI * 2)));
+    pts.push({
+      n: n.clone(), q,
+      pos: n.clone().multiplyScalar(1.22).add(new T3.Vector3(0, 2.5, 0)),  // 在樹冠表面外側
+      delay: rnd(0, 3.2), size: rnd(.8, 1.25)
+    });
+  }
+
+  tree.g.add(mesh);
+  return { mesh, pts };
+});
+
+function flowerStep(t) {
+  const out = c01((BDAY_LENGTH - .35 - t) / .65);
+  flowerSets.forEach(set => {
+    set.pts.forEach((p, i) => {
+      const bloom = c01((t - 1.6 - p.delay) / .9);
+      const s = easeOutBack(bloom) * p.size * out;
+      flowerDummy.position.copy(p.pos);
+      flowerDummy.quaternion.copy(p.q);
+      flowerDummy.scale.setScalar(Math.max(.001, s));
+      flowerDummy.updateMatrix();
+      set.mesh.setMatrixAt(i, flowerDummy.matrix);
+    });
+    set.mesh.instanceMatrix.needsUpdate = true;
+  });
+}
+
+/* ---------- 煙火粒子（也用於火星、亮粉、流星） ---------- */
+
+const FWN = 6000;
+const fwGeo = new T3.BufferGeometry();
+const fwPos = new Float32Array(FWN * 3);
+const fwCol = new Float32Array(FWN * 3);
+const fwVel = new Float32Array(FWN * 3);
+const fwBase = new Float32Array(FWN * 3);
+const fwLife = new Float32Array(FWN);
+const fwMax = new Float32Array(FWN);
+const fwDrag = new Float32Array(FWN);
+const fwGrav = new Float32Array(FWN);
+const fwTw = new Float32Array(FWN);
+let fwCursor = 0;
+
+fwGeo.setAttribute('position', new T3.BufferAttribute(fwPos, 3));
+fwGeo.setAttribute('color', new T3.BufferAttribute(fwCol, 3));
+
+const fwPoints = new T3.Points(fwGeo, new T3.PointsMaterial({
+  size: 1.8, map: starGlowTexture, vertexColors: true, transparent: true,
+  blending: T3.AdditiveBlending, depthWrite: false, fog: false, sizeAttenuation: true
+}));
+fwPoints.frustumCulled = false;
+sc.add(fwPoints);
+
+function fwEmit(x, y, z, vx, vy, vz, c, life, drag, grav, tw) {
+  const i = fwCursor;
+  fwCursor = (fwCursor + 1) % FWN;
+  fwPos[i * 3] = x; fwPos[i * 3 + 1] = y; fwPos[i * 3 + 2] = z;
+  fwVel[i * 3] = vx; fwVel[i * 3 + 1] = vy; fwVel[i * 3 + 2] = vz;
+  fwBase[i * 3] = c.r; fwBase[i * 3 + 1] = c.g; fwBase[i * 3 + 2] = c.b;
+  fwLife[i] = fwMax[i] = life;
+  fwDrag[i] = drag; fwGrav[i] = grav; fwTw[i] = tw;
+}
+
+function fwStep(dt) {
+  let any = false;
+  for (let i = 0; i < FWN; i++) {
+    if (fwLife[i] <= 0) continue;
+    any = true;
+    fwLife[i] -= dt;
+    const k = Math.pow(fwDrag[i], dt * 60);
+    fwVel[i * 3] *= k;
+    fwVel[i * 3 + 1] = fwVel[i * 3 + 1] * k + fwGrav[i] * dt;
+    fwVel[i * 3 + 2] *= k;
+    fwPos[i * 3] += fwVel[i * 3] * dt;
+    fwPos[i * 3 + 1] += fwVel[i * 3 + 1] * dt;
+    fwPos[i * 3 + 2] += fwVel[i * 3 + 2] * dt;
+    let f = Math.pow(Math.max(0, fwLife[i] / fwMax[i]), 1.4);
+    if (fwTw[i]) f *= .6 + .4 * Math.sin(clk * 30 + i);
+    if (fwLife[i] <= 0) f = 0;
+    fwCol[i * 3] = fwBase[i * 3] * f;
+    fwCol[i * 3 + 1] = fwBase[i * 3 + 1] * f;
+    fwCol[i * 3 + 2] = fwBase[i * 3 + 2] * f;
+  }
+  if (any) {
+    fwGeo.attributes.position.needsUpdate = true;
+    fwGeo.attributes.color.needsUpdate = true;
+  }
+}
+
+// 煙火音效：把檔案放在 assets/sounds/firework.mp3，沒放就是靜音
+let fwSoundBase = null;
+function playFirework() {
+  const v = typeof getSfxVolumeLevel === 'function' ? getSfxVolumeLevel() : .5;
+  if (v <= 0) return;
+  if (!fwSoundBase) {
+    fwSoundBase = new Audio('assets/sounds/firework.mp3');
+    fwSoundBase.preload = 'auto';
+  }
+  const a = fwSoundBase.cloneNode();
+  a.volume = Math.min(1, .35 * v);
+  setTimeout(() => a.play().catch(() => {}), 350 + Math.random() * 200);  // 光先到，聲音晚一點
+}
+
+function fwBurst(x, y, z, type, color) {
+  const c = new T3.Color(color);
+  const c2 = new T3.Color(bday.theme.fw[(Math.random() * bday.theme.fw.length) | 0]);
+
+  // 愛心與圓環面向鏡頭，才會看起來是正的
+  const n = new T3.Vector3().subVectors(cam.position, new T3.Vector3(x, y, z)).normalize();
+  const U = new T3.Vector3().crossVectors(new T3.Vector3(0, 1, 0), n).normalize();
+  const V = new T3.Vector3().crossVectors(n, U).normalize();
+  const v = new T3.Vector3();
+  const emit = (col, life, drag, grav) => fwEmit(x, y, z, v.x, v.y, v.z, col, life, drag, grav, 1);
+  const sph = s => {
+    const u = rnd(-1, 1), a = rnd(0, PI * 2), r = Math.sqrt(1 - u * u);
+    v.set(Math.cos(a) * r * s, u * s, Math.sin(a) * r * s);
+  };
+
+  if (type === 'peony' || type === 'double') {
+    for (let k = 0; k < (type === 'double' ? 120 : 170); k++) { sph(rnd(15, 20)); emit(c, rnd(1.7, 2.5), .96, -2.4); }
+    if (type === 'double') for (let k = 0; k < 70; k++) { sph(rnd(6, 9)); emit(c2, rnd(1.4, 2), .95, -2); }
+  } else if (type === 'ring') {
+    for (let k = 0; k < 100; k++) {
+      const a = k / 100 * PI * 2;
+      v.copy(U).multiplyScalar(Math.cos(a) * 17).addScaledVector(V, Math.sin(a) * 17);
+      emit(c, 2.3, .96, -1.8);
+    }
+  } else if (type === 'heart') {
+    for (let k = 0; k < 130; k++) {
+      const a = k / 130 * PI * 2;
+      const hx = 16 * Math.pow(Math.sin(a), 3);
+      const hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+      v.copy(U).multiplyScalar(hx * 1.0).addScaledVector(V, hy * 1.0);
+      emit(c, 2.8, .96, -1.6);
+    }
+  } else if (type === 'willow') {
+    for (let k = 0; k < 140; k++) { sph(rnd(10, 17)); emit(FW_WARM, rnd(3.2, 4.4), .972, -1.5); }
+  }
+
+  bday.flash = Math.min(1, bday.flash + .45);
+  playFirework();
+}
+
+const rockets = [];
+
+function launchRocket(type, color, wait = 0) {
+  rockets.push({ kind: 'rocket', x: rnd(-20, 20), z: rnd(-22, 4), y: .4, ty: rnd(20, 31), vy: rnd(27, 33), type, color, wait });
+}
+
+function launchMeteor(wait = 0) {
+  rockets.push({ kind: 'meteor', x: rnd(-30, 10), y: rnd(30, 45), z: rnd(-35, -10), vx: rnd(14, 20), vy: rnd(-9, -6), life: rnd(1, 1.6), wait });
+}
+
+function rocketStep(dt) {
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    if (r.wait > 0) { r.wait -= dt; continue; }
+
+    if (r.kind === 'meteor') {
+      r.x += r.vx * dt; r.y += r.vy * dt; r.life -= dt;
+      for (let k = 0; k < 3; k++) fwEmit(r.x - rnd(0, .8), r.y + rnd(-.2, .2), r.z, 0, 0, 0, FW_WHITE, .7, .9, 0, 0);
+      if (r.life <= 0) rockets.splice(i, 1);
+      continue;
+    }
+
+    r.y += r.vy * dt;
+    r.vy = Math.max(10, r.vy - 6 * dt);
+    for (let k = 0; k < 2; k++) fwEmit(r.x + rnd(-.1, .1), r.y, r.z + rnd(-.1, .1), rnd(-.4, .4), rnd(-1.5, -.5), rnd(-.4, .4), FW_WARM, .55, .94, -2, 0);
+    if (r.y >= r.ty) { fwBurst(r.x, r.y, r.z, r.type, r.color); rockets.splice(i, 1); }
+  }
+}
+
+/* ---------- 天燈 ---------- */
+
+const bdayLanterns = [];
+
+function lanternTex(ch) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 320;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(128, 170, 10, 128, 170, 190);
+  gr.addColorStop(0, '#fff3c4');
+  gr.addColorStop(.6, '#ffc97a');
+  gr.addColorStop(1, '#e98a45');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 256, 320);
+  g.strokeStyle = 'rgba(120,50,20,.55)';
+  g.lineWidth = 6;
+  g.strokeRect(10, 10, 236, 300);
+  g.fillStyle = 'rgba(120,50,20,.35)';
+  g.fillRect(10, 40, 236, 5);
+  g.fillRect(10, 275, 236, 5);
+  if (ch) {
+    g.fillStyle = '#7a2e1a';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '800 170px "PingFang TC","Noto Sans TC","Microsoft JhengHei",serif';
+    g.fillText(ch, 128, 164);
+  }
+  return new T3.CanvasTexture(c);
+}
+
+function makeLantern(ch, scale) {
+  const tex = lanternTex(ch);
+  const side = new T3.MeshBasicMaterial({ map: tex, transparent: true, fog: false });
+  const cap = new T3.MeshBasicMaterial({ color: 0xffd08a, transparent: true, fog: false });
+  const g = new T3.Group();
+  g.add(new T3.Mesh(new T3.BoxGeometry(1.15, 1.5, 1.15), [side, side, cap, cap, side, side]));
+
+  const glow = new T3.Sprite(new T3.SpriteMaterial({
+    map: starGlowTexture, color: 0xffb55a, blending: T3.AdditiveBlending,
+    transparent: true, depthWrite: false, fog: false, opacity: .8
+  }));
+  glow.scale.set(6, 6, 1);
+  g.add(glow);
+
+  const flame = new T3.Mesh(new T3.ConeGeometry(.12, .3, 8), new T3.MeshBasicMaterial({ color: 0xffd36e, fog: false, transparent: true }));
+  flame.position.y = -.85;
+  g.add(flame);
+
+  g.scale.setScalar(scale);
+  return { g, tex, mats: [side, cap, flame.material, glow.material], glow };
+}
+
+function spawnTextLanterns() {
+  const chars = [...BDAY_TEXT].slice(0, 6);
+  const th = cs.th;                              // 排成面向目前鏡頭的一排
+  const rx = Math.cos(th), rz = -Math.sin(th);
+  const gap = 3.6;
+
+  chars.forEach((ch, i) => {
+    const off = (i - (chars.length - 1) / 2) * gap;
+    const L = makeLantern(ch, 2.2);
+    L.g.rotation.y = th;
+    L.g.position.set(rx * off, .4, rz * off - 1);
+    L.g.visible = false;
+    sc.add(L.g);
+    bdayLanterns.push({
+      ...L, text: true, x: rx * off, z: rz * off - 1, th,
+      age: -i * .28, ty: 9.5 + (i % 2) * .6, ph: rnd(0, 6)
+    });
+  });
+}
+
+function spawnSmallLantern() {
+  const L = makeLantern('', rnd(.6, .9));
+  const o = { ...L, text: false, x: rnd(-24, 24), z: rnd(-20, 8), y: .3, age: 0, vy: rnd(1.2, 1.9), ph: rnd(0, 6) };
+  L.g.position.set(o.x, o.y, o.z);
+  sc.add(L.g);
+  bdayLanterns.push(o);
+}
+
+function lanternStep(dt) {
+  for (let i = bdayLanterns.length - 1; i >= 0; i--) {
+    const o = bdayLanterns[i];
+    o.age += dt;
+    if (o.age < 0) continue;
+    o.g.visible = true;
+
+    let alpha = c01(o.age / 1.2);
+
+    if (o.text) {
+      const p = c01(o.age / 9);
+      const y = .4 + (o.ty - .4) * (1 - Math.pow(1 - p, 3)) + (p >= 1 ? (o.age - 9) * .35 : 0);
+      o.g.position.set(o.x + Math.sin(o.age * .8 + o.ph) * .35, y, o.z);
+      o.g.rotation.y = o.th + Math.sin(o.age * .6 + o.ph) * .12;
+      alpha *= c01((BDAY_LENGTH - bday.t) / 4);
+    } else {
+      o.y = (o.y || .3) + o.vy * dt;
+      o.g.position.set(o.x + Math.sin(o.age * .7 + o.ph) * .6, o.y, o.z);
+      o.g.rotation.y += dt * .3;
+      alpha *= c01(1 - (o.y - 18) / 18);
+      if (alpha <= 0 && o.y > 20) { removeLantern(i); continue; }
+    }
+
+    o.mats.forEach(m => { m.opacity = m === o.glow.material ? .8 * alpha : alpha; });
+  }
+}
+
+function removeLantern(i) {
+  const o = bdayLanterns[i];
+  sc.remove(o.g);
+  o.mats.forEach(m => m.dispose());
+  if (o.tex) o.tex.dispose();
+  bdayLanterns.splice(i, 1);
+}
+
+/* ---------- 蠟燭的光：地面光池、十字星芒 ---------- */
+
+const flareTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  for (const [w, h] of [[6, 128], [128, 6]]) {
+    const gr = g.createLinearGradient(64 - w / 2, 64 - h / 2, 64 + w / 2, 64 + h / 2);
+    const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    rg.addColorStop(0, 'rgba(255,240,200,.95)');
+    rg.addColorStop(1, 'rgba(255,240,200,0)');
+    g.fillStyle = rg;
+    g.fillRect(64 - w / 2, 64 - h / 2, w, h);
+  }
+  return new T3.CanvasTexture(c);
+})();
+
+const flares = flames.map(f => {
+  const s = new T3.Sprite(new T3.SpriteMaterial({
+    map: flareTex, color: 0xffe2a0, blending: T3.AdditiveBlending,
+    transparent: true, depthWrite: false, fog: false, opacity: 0
+  }));
+  s.position.y = .28;
+  s.scale.set(.01, .01, 1);
+  f.g.add(s);
+  return s;
+});
+
+const pools = flames.map((f, i) => {
+  const m = new T3.Mesh(
+    new T3.PlaneGeometry(11, 11),
+    new T3.MeshBasicMaterial({ map: glowTex, blending: T3.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, fog: false })
+  );
+  m.rotation.x = -PI / 2;
+  m.position.set(0, .07, (i === 0 ? -1 : 1) * 5.1);
+  sc.add(m);
+  return m;
+});
+
+/* ---------- 生日音效 ---------- */
+
+const birthdayChime = new Audio('assets/sounds/birthday-chime.mp3');
+birthdayChime.preload = 'none';
+
+function playBirthdayChime() {
+  const amount = typeof getSfxVolumeLevel === 'function' ? getSfxVolumeLevel() : .5;
+  if (amount <= 0) return;
+  birthdayChime.volume = Math.min(1, amount * .45);
+  birthdayChime.currentTime = 0;
+  birthdayChime.play().catch(() => {});
+}
+
+/* ---------- 開始與結束 ---------- */
+
+let bdayCamSaved = null;
+let bdayCamTouched = false;
+cv.addEventListener('pointerdown', () => { bdayCamTouched = true; }, true);
+
+// ===== 生日星座文字：改為星座式字形，而不是描邊點陣字 =====
+
+let birthdayLetterLines = null;
+let birthdayMeteorLines = null;
+let birthdayLinePairs = [];
+let birthdayStarsUsed = [];
+
+// 英文星座字形：每組座標是一條筆畫
+const BDAY_CONSTELLATION_GLYPHS = {
+
+  H: [
+    [[0,0],[0,1]],
+    [[1,0],[1,1]],
+    [[0,.52],[1,.52]]
+  ],
+
+  A: [
+    [[0,0],[.5,1],[1,0]],
+    [[.23,.46],[.77,.46]]
+  ],
+
+  P: [
+    [[0,0],[0,1],[.72,1],
+     [1,.78],[.72,.52],[0,.52]]
+  ],
+
+  Y: [
+    [[0,1],[.5,.52],[1,1]],
+    [[.5,.52],[.5,0]]
+  ],
+
+  B: [
+    [[0,0],[0,1],[.72,1],
+     [1,.8],[.72,.52],[0,.52]],
+
+    [[0,.52],[.76,.52],
+     [1,.22],[.73,0],[0,0]]
+  ],
+
+  I: [
+    [[0,1],[1,1]],
+    [[.5,1],[.5,0]],
+    [[0,0],[1,0]]
+  ],
+
+  R: [
+    [[0,0],[0,1],[.72,1],
+     [1,.78],[.72,.52],[0,.52]],
+
+    [[.54,.52],[1,0]]
+  ],
+
+  T: [
+    [[0,1],[1,1]],
+    [[.5,1],[.5,0]]
+  ],
+
+  D: [
+    [[0,0],[0,1],[.72,1],
+     [1,.75],[1,.25],
+     [.72,0],[0,0]]
+  ]
+
+};
+
+function sampleBirthdayStroke(
+  registerDot,
+  linePairs,
+  ch,
+  stroke,
+  charWidth,
+  charHeight,
+  charOffsetX
+) {
+  let prev = -1;
+
+  for (let i = 0; i < stroke.length - 1; i++) {
+
+    const a = stroke[i];
+    const b = stroke[i + 1];
+
+    const segLen = Math.hypot(
+      b[0] - a[0],
+      b[1] - a[1]
+    );
+
+   const steps = Math.max(
+     1,
+     Math.round(segLen / .48)
+   );
+
+    for (let k = 0; k <= steps; k++) {
+
+      if (i > 0 && k === 0) continue;
+
+      const t = k / steps;
+
+      const x =
+        charOffsetX +
+        (a[0] + (b[0] - a[0]) * t) * charWidth;
+
+      const y =
+        (a[1] + (b[1] - a[1]) * t) * charHeight;
+
+      const idx = registerDot(x, y, ch);
+
+      if (prev !== -1 && prev !== idx) {
+        linePairs.push([prev, idx]);
+      }
+
+      prev = idx;
+    }
+  }
+}
+
+function buildBirthdayStars() {
+
+  // 上排 HAPPY，下排 BIRTHDAY
+  const rows = [
+    { text: 'HAPPY', y: 1.8 },
+    { text: 'BIRTHDAY', y: 0 }
+  ];
+
+  const charWidth = 1;
+  const charHeight = 1;
+  const charGap = .43;
+
+  const totalWidth =
+    8 * charWidth + 7 * charGap;
+
+  const totalHeight = 2.8;
+
+  const dots = [];
+  const rawPairs = [];
+  const dotMap = new Map();
+
+  const registerDot = (x, y, ch) => {
+
+    const key =
+      `${ch}:${x.toFixed(4)}:${y.toFixed(4)}`;
+
+    if (dotMap.has(key)) {
+      return dotMap.get(key);
+    }
+
+    const idx = dots.length;
+
+    dots.push({ x, y, ch });
+    dotMap.set(key, idx);
+
+    return idx;
+  };
+
+  let glyphId = 0;
+
+  rows.forEach(row => {
+
+    const rowWidth =
+      row.text.length * charWidth +
+      (row.text.length - 1) * charGap;
+
+    // 每一行各自置中
+    const left = (totalWidth - rowWidth) / 2;
+
+    [...row.text].forEach((char, n) => {
+
+      const id = glyphId++;
+
+      const offsetX =
+        left + n * (charWidth + charGap);
+
+      BDAY_CONSTELLATION_GLYPHS[char]
+        .forEach(stroke => {
+
+          sampleBirthdayStroke(
+
+            (x, y, ch) =>
+              registerDot(x, y + row.y, ch),
+
+            rawPairs,
+            id,
+            stroke,
+            charWidth,
+            charHeight,
+            offsetX
+
+          );
+
+        });
+
+    });
+
+  });
+
+
+  // 根據當下攝影機建立天空排字平面
+  cam.updateMatrixWorld(true);
+
+  const forward = new T3.Vector3();
+
+  cam.getWorldDirection(forward);
+
+  const right = new T3.Vector3(1, 0, 0)
+    .applyQuaternion(cam.quaternion);
+
+  const up = new T3.Vector3(0, 1, 0)
+    .applyQuaternion(cam.quaternion);
+
+  const depth = 118;
+
+  // 桌面與手機使用不同可視寬度
+  const width = Math.min(
+    65,
+    2 * depth *
+    Math.tan(cam.fov * PI / 360) *
+    cam.aspect * .80
+  );
+
+  const scale = width / totalWidth;
+
+  const center = cam.position.clone()
+    .addScaledVector(forward, depth)
+    .addScaledVector(up, 11);
+
+
+  // 保留原本的星星及其位置
+  birthdayStarsUsed = [];
+
+  stars.forEach(s => {
+    s.birthdayTarget = null;
+    s.meteorTarget = null;
+  });
+
+  // 使用原有天空裡較小的星星
+  const pool = stars.slice(70);
+
+  const count = Math.min(
+    pool.length,
+    dots.length
+  );
+
+  for (let i = 0; i < count; i++) {
+
+    const dot = dots[i];
+    const s = pool[i];
+    if (!s.halo) {
+
+  s.halo = new T3.Sprite(
+    new T3.SpriteMaterial({
+      map: starGlowTexture,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      blending: T3.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    })
+  );
+
+  s.halo.scale.set(4.5, 4.5, 1);
+  sc.add(s.halo);
+}
+    s.birthdayTarget = center.clone()
+
+      .addScaledVector(
+        right,
+        (dot.x - totalWidth / 2) * scale
+      )
+
+      .addScaledVector(
+        up,
+        (dot.y - totalHeight / 2) * scale
+      );
+
+    // 保留原本的流星雨收尾
+    s.meteorTarget = new T3.Vector3(
+      rnd(-11, 11),
+      rnd(2, 4.6),
+      rnd(-4.5, 4.5)
+    );
+
+    s.meteorDelay = rnd(0, .7);
+
+    birthdayStarsUsed.push({ s, dot });
+
+  }
+
+  birthdayLinePairs = rawPairs.filter(
+    ([a, b]) => a < count && b < count
+  );
+
+  if (birthdayLetterLines) {
+    sc.remove(birthdayLetterLines);
+    birthdayLetterLines.geometry.dispose();
+    birthdayLetterLines.material.dispose();
+  }
+
+  const linePoints =
+    birthdayLinePairs.flatMap(
+      ([a, b]) => [
+        birthdayStarsUsed[a].s.birthdayTarget,
+        birthdayStarsUsed[b].s.birthdayTarget
+      ]
+    );
+
+  birthdayLetterLines =
+    new T3.LineSegments(
+      new T3.BufferGeometry().setFromPoints(linePoints),
+      new T3.LineBasicMaterial({
+        color: 0xdceaff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        fog: false
+      })
+    );
+
+  birthdayLetterLines.frustumCulled = false;
+  sc.add(birthdayLetterLines);
+
+  if (birthdayMeteorLines) {
+    sc.remove(birthdayMeteorLines);
+    birthdayMeteorLines.geometry.dispose();
+    birthdayMeteorLines.material.dispose();
+  }
+
+  const meteorGeo = new T3.BufferGeometry();
+
+  meteorGeo.setAttribute(
+    'position',
+    new T3.BufferAttribute(
+      new Float32Array(count * 6),
+      3
+    )
+  );
+
+  birthdayMeteorLines =
+    new T3.LineSegments(
+      meteorGeo,
+      new T3.LineBasicMaterial({
+        color: 0xe8efff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        fog: false
+      })
+    );
+
+  birthdayMeteorLines.frustumCulled = false;
+  sc.add(birthdayMeteorLines);
+}
+  
+// ===== 星字聚集、下落與尾痕 =====
+
+function moveBirthdayStars() {
+
+  if (!bday.active) return;
+
+  const t = bday.t;
+
+  const gather =
+    sm01(c01((t - 2.4) / 3.1));
+
+  const fallStart = 13.8;
+
+  const tails = birthdayMeteorLines
+    ? birthdayMeteorLines.geometry
+        .attributes.position
+    : null;
+
+  birthdayStarsUsed.forEach(
+    ({ s }, i) => {
+
+      const m =
+        sm01(c01(
+          (t - fallStart - s.meteorDelay) / 3.5
+        ));
+
+      // 原本的星空 → 星座文字
+      const word =
+        s.home.clone()
+          .lerp(s.birthdayTarget, gather);
+
+      // 星座文字 → 球場方向
+      s.s.position
+        .copy(word)
+        .lerp(s.meteorTarget, m);
+
+      // 流星尾痕朝飛行反方向延伸
+      if (tails) {
+
+        const head = s.s.position;
+
+        const d =
+          s.birthdayTarget.clone()
+            .sub(s.meteorTarget)
+            .normalize();
+
+        const trail =
+          5.8 * Math.sin(m * PI);
+
+        tails.setXYZ(
+          i * 2,
+          head.x,
+          head.y,
+          head.z
+        );
+
+        tails.setXYZ(
+          i * 2 + 1,
+          head.x + d.x * trail,
+          head.y + d.y * trail,
+          head.z + d.z * trail
+        );
+
+      }
+
+      // 下落時逐漸淡出
+      s.s.material.opacity = Math.min(
+        1,
+        (.20 + .8 * gather) *
+        (1 - .94 * m)
+      );
+
+      const gatheredSize =
+  (0.52 + (i % 3) * 0.06) * gather;
+
+s.s.scale.setScalar(
+  (
+    s.baseSize * (1 - gather) +
+    gatheredSize
+  ) *
+  (1 - .25 * m)
+);
+     if (s.halo) {
+
+  // 星星排列完成後，光暈才開始閃爍
+  const glowIn =
+    sm01(c01((t - 5.4) / 1.1));
+
+  // 流星雨開始時，光暈逐漸消失
+  const glowOut =
+    1 - sm01(c01((t - fallStart) / .8));
+
+  const glowPulse =
+    .86 + .14 * Math.sin(t * 5.8 + i * .9);
+
+  s.halo.position.copy(s.s.position);
+
+  s.halo.material.opacity =
+    .16 * glowIn * glowOut * glowPulse;
+
+  s.halo.scale.setScalar(
+    (3.1 + gatheredSize * 4.2) *
+    (.96 + .06 * Math.sin(t * 4.4 + i * .7))
+  );
+
+}
+
+    }
+  );
+
+  // 星座文字的半透明連線
+  if (birthdayLetterLines) {
+
+    const letterFadeIn =
+  sm01(c01((t - 5.8) / 1.2));
+
+const letterFadeOut =
+  1 - sm01(c01((t - fallStart) / .75));
+
+const letterTwinkle =
+  .94 + .06 * Math.sin(t * 7.2);
+
+birthdayLetterLines.material.opacity =
+  .36 *
+  letterFadeIn *
+  letterFadeOut *
+  letterTwinkle;
+  }
+
+  // 流星的短尾痕
+  if (birthdayMeteorLines) {
+
+    tails.needsUpdate = true;
+
+    birthdayMeteorLines.material.opacity =
+
+      .34 *
+      sm01(c01((t - fallStart) / .45)) *
+
+      (
+        1 -
+        sm01(c01((t - 17.7) / 1.3))
+      );
+
+  }
+
+}
+
+// ===== 演出結束：恢復所有原始星點 =====
+
+function clearBirthdayStars() {
+
+  for (const s of stars) {
+
+    s.s.position.copy(s.home);
+    s.s.scale.setScalar(s.baseSize);
+
+    s.birthdayTarget = null;
+    s.meteorTarget = null;
+    s.meteorDelay = 0;
+
+   if (s.halo) {
+
+  // 生日結束後清除光暈
+  s.halo.material.opacity = 0;
+
+  // 恢復光暈原本的位置與尺寸
+  s.halo.position.copy(s.home);
+  s.halo.scale.setScalar(4.5);
+
+}
+  }
+
+  birthdayStarsUsed = [];
+  birthdayLinePairs = [];
+
+  for (const line of [
+    birthdayLetterLines,
+    birthdayMeteorLines
+  ]) {
+
+    if (!line) continue;
+
+    sc.remove(line);
+    line.geometry.dispose();
+    line.material.dispose();
+
+  }
+
+  birthdayLetterLines = null;
+  birthdayMeteorLines = null;
+
+}
+
+// ===== 遠方的小型煙火 =====
+
+function distantBirthdayFirework(x, z) {
+
+  const y = rnd(34, 39);
+
+  const colors = [
+    new T3.Color(0xfff7ea),
+    new T3.Color(0xffe6b9),
+    new T3.Color(0xffcf8a)
+  ];
+
+  const ringBurst = (
+    count,
+    speed,
+    lift,
+    twist = 0
+  ) => {
+
+    for (let i = 0; i < count; i++) {
+
+      const a =
+        twist + i * PI * 2 / count;
+
+      fwEmit(
+        x,
+        y,
+        z,
+
+        Math.cos(a) * speed,
+        Math.sin(a) * speed + lift,
+        rnd(-.15, .15),
+
+        colors[i % colors.length],
+
+        rnd(1.5, 2.1),
+        .985,
+        -.18,
+        1
+      );
+
+    }
+  };
+
+  // 外圈
+  ringBurst(10, 2.8, .2);
+
+  // 內圈
+  ringBurst(6, 1.7, .1, PI / 6);
+
+  // 四向小亮點，讓它更像一般煙火
+  for (let i = 0; i < 4; i++) {
+
+    const a = PI / 4 + i * PI / 2;
+
+    fwEmit(
+      x,
+      y,
+      z,
+
+      Math.cos(a) * 3.3,
+      Math.sin(a) * 3.3,
+      0,
+
+      FW_WHITE,
+
+      1.3,
+      .987,
+      -.16,
+      0
+    );
+
+  }
+
+  // 中心亮點
+  fwEmit(
+    x,
+    y,
+    z,
+    0, 0, 0,
+    FW_WHITE,
+    1.05,
+    .99,
+    0,
+    1
+  );
+
+}
+
+
+// ===== 生日彩蛋：星座文字、流星雨與音樂同步 =====
+
+function startBirthday() {
+
+  if (bday.active) return;
+
+  // 特殊視角先返回球場
+  if (
+    typeof window.worldExitSpecialView === 'function'
+  ) {
+    window.worldExitSpecialView();
+  }
+
+  Object.assign(bday, {
+
+    active: true,
+    t: 0,
+    lit: false,
+
+    glow: 0,
+    fireBurst: 0,
+    starFlash: 0,
+    flash: 0,
+    magic: 0,
+
+    theme: BDAY_THEMES[0],
+
+    wordBuilt: false,
+    sparkOne: false,
+    sparkTwo: false,
+
+    groundBounce: false,
+    catReacted: false
+
+  });
+
+  candleBlowAt.fill(-Infinity);
+
+  flames.forEach(f => {
+    f.t = .6;
+  });
+
+  bdayShade.style.opacity = '.87';
+  ribbonMesh.visible = false;
+
+  bdayCamTouched = false;
+
+  bdayCamSaved = {
+    th: ct.th,
+    ph: ct.ph,
+    d: ct.d,
+    tilt: ct.tilt,
+    x: tgtP.x,
+    z: tgtP.z
+  };
+
+  // 原本音樂淡出，生日旋律逐漸進入
+  beginBirthdayMusic();
+
+}
+
+
+// ===== 結束生日彩蛋 =====
+
+function endBirthday() {
+
+  bday.active = false;
+
+  bday.glow =
+    bday.fireBurst =
+    bday.starFlash =
+    bday.flash =
+    bday.magic = 0;
+
+  bdayShade.style.opacity = '0';
+
+  flowerSets.forEach(set => {
+    set.mesh.visible = false;
+  });
+
+  pools.forEach(p => {
+    p.material.opacity = 0;
+  });
+
+  flares.forEach(s => {
+    s.material.opacity = 0;
+  });
+
+  clearBirthdayStars();
+
+  // 最後讓視線停在球場
+  // 無論演出期間是否碰過畫面，
+// 結束後都恢復正常球場視角
+if (bdayCamSaved) {
+
+  ct.th = bdayCamSaved.th;
+  ct.ph = 1.03;
+  ct.tilt = 0;
+  ct.d = Math.max(27, bdayCamSaved.d);
+
+  // 視線回到球場中央
+  tgtP.x = 0;
+  tgtP.z = 0;
+
+}
+
+// 清除生日演出的鏡頭互動標記
+bdayCamTouched = false;
+
+// 保險處理：離開可能殘留的特殊視角
+if (
+  typeof window.worldExitSpecialView === 'function'
+) {
+  window.worldExitSpecialView();
+}
+
+// 讓鍵盤操作重新取得球場焦點
+try {
+  cv.focus({ preventScroll: true });
+} catch (_) {
+  cv.focus();
+}
+
+bdayCamSaved = null;
+
+  endBirthdayMusic();
+
+}
+
+
+// ===== 20 秒生日時間軸 =====
+
+function birthdayStep(dt) {
+
+  fwStep(dt);
+
+  if (!bday.active) return;
+
+  // 音樂有播放時，以音訊時鐘同步畫面
+  if (
+    birthdayAudioStart !== null &&
+    musicCtx &&
+    musicCtx.state === 'running'
+  ) {
+
+    bday.t = Math.min(
+      BDAY_LENGTH,
+      Math.max(
+        bday.t,
+        musicCtx.currentTime -
+        birthdayAudioStart
+      )
+    );
+
+  } else {
+
+    // 靜音時仍正常播放動畫
+    bday.t = Math.min(
+      BDAY_LENGTH,
+      bday.t + dt
+    );
+
+  }
+
+  const t = bday.t;
+
+
+  // ===== 1.2 秒：燭火重新燃起 =====
+
+  if (t >= 1.2 && !bday.lit) {
+
+    bday.lit = true;
+
+    flames.forEach(f => {
+      f.t = 7.2;
+      f.pop = .3;
+    });
+
+    flowerSets.forEach(s => {
+      s.mesh.visible = true;
+    });
+
+    // 排球第一次輕彈
+    spikeFlight = null;
+    hover = null;
+
+    b.drag = false;
+    b.armed = 0;
+    b.combo = 0;
+
+    if (
+      Math.abs(ball.position.x) > 9 ||
+      Math.abs(ball.position.z) > 4.5
+    ) {
+
+      ball.position.set(-3, BR, 2);
+
+    } else {
+
+      ball.position.y = BR;
+
+    }
+
+    bv.set(
+      rnd(-.2, .2),
+      5.0,
+      rnd(-.2, .2)
+    );
+
+    b.sq = .12;
+
+
+    // 先將視線引導到星空
+    if (!bdayCamTouched) {
+
+      ct.ph = 1.38;
+      ct.tilt = .58;
+      ct.d = Math.max(ct.d, 32);
+
+    }
+
+  }
+
+
+  // ===== 暗場緩緩消失 =====
+
+  bdayShade.style.opacity =
+    t < 1.2
+      ? '.87'
+      : String(
+          .87 *
+          (
+            1 -
+            sm01(c01((t - 1.2) / .7))
+          )
+        );
+
+
+  // ===== 進入生日星夜 =====
+
+  const nightIn =
+    sm01(c01((t - 1.2) / 1.7));
+
+  const nightOut =
+    1 - sm01(c01((t - 18) / 2));
+
+  bday.magic =
+    nightIn * nightOut;
+
+  sc.background.lerp(
+    MAGIC_SKY,
+    bday.magic * .94
+  );
+
+  sc.fog.color.copy(sc.background);
+
+  amb.color.lerp(
+    MAGIC_LIGHT,
+    bday.magic * .55
+  );
+
+  sunL.intensity *=
+    (1 - bday.magic * .7);
+
+  starV = Math.max(
+    starV,
+    bday.magic * .95
+  );
+
+  cloudV *=
+    (1 - bday.magic * .85);
+
+  if (bday.magic > .4) {
+    sun.visible = false;
+  }
+
+  bday.glow =
+    .25 * bday.magic;
+
+  bday.fireBurst =
+    t >= 1.2
+      ? Math.max(
+          0,
+          1 - (t - 1.2) / 1.6
+        )
+      : 0;
+
+
+  // ===== 2.4 秒：建立星座文字 =====
+
+  if (
+    t >= 2.4 &&
+    !bday.wordBuilt
+  ) {
+
+    bday.wordBuilt = true;
+    buildBirthdayStars();
+
+  }
+
+
+  // ===== 遠方兩次小煙火 =====
+
+  if (
+    t >= 9 &&
+    !bday.sparkOne
+  ) {
+
+    bday.sparkOne = true;
+
+    distantBirthdayFirework(
+  -42, -90
+);
+  }
+
+  if (
+    t >= 12.3 &&
+    !bday.sparkTwo
+  ) {
+
+    bday.sparkTwo = true;
+
+    distantBirthdayFirework(
+      40, -96
+    );
+
+  }
+
+  // ===== 燭火周圍的柔和光線 =====
+
+  if (bday.lit) {
+
+    pools.forEach(p => {
+      p.material.opacity =
+        .25 * bday.magic;
+    });
+
+    flares.forEach(s => {
+      s.material.opacity =
+        .25 * bday.magic;
+    });
+
+  }
+
+
+  // ===== 樹木開花 =====
+
+  flowerStep(t);
+
+
+  // ===== 13.8 秒：流星雨引導鏡頭向下 =====
+
+  if (t >= 13.8) {
+
+    const lower =
+      sm01(c01((t - 13.8) / 3.25));
+
+    ct.ph =
+      1.38 + (1.03 - 1.38) * lower;
+
+    ct.tilt =
+      .58 * (1 - lower);
+
+    ct.d =
+      32 +
+      (
+        Math.max(27, bdayCamSaved.d) -
+        32
+      ) * lower;
+
+    // 視線逐漸回到球場中央
+    tgtP.x +=
+      (0 - tgtP.x) *
+      Math.min(1, dt * 1.7);
+
+    tgtP.z +=
+      (0 - tgtP.z) *
+      Math.min(1, dt * 1.7);
+
+  }
+
+
+  // ===== 16.1 秒：排球再次彈跳 =====
+
+  if (
+    t >= 16.1 &&
+    !bday.groundBounce
+  ) {
+
+    bday.groundBounce = true;
+
+    ball.position.set(
+      -3, BR, 2
+    );
+
+    bv.set(
+      0, 4.8, 0
+    );
+
+    b.sq = .1;
+
+  }
+
+
+  // ===== 16.1 秒：黑貓的生日反應 =====
+
+  if (
+    t >= 16.1 &&
+    !bday.catReacted
+  ) {
+
+    bday.catReacted = true;
+
+    if (
+      typeof window.worldBirthdayCatReaction
+      === 'function'
+    ) {
+
+      window.worldBirthdayCatReaction();
+
+    }
+
+  }
+
+
+  // ===== 音樂與彩蛋一起結束 =====
+
+  if (t >= BDAY_LENGTH) {
+    endBirthday();
+  }
+
+}
+
+let ptime=performance.now(),clk=0;
+function frame(now){
+  const dt=Math.min(.05,(now-ptime)/1000);ptime=now;clk+=dt;
+skyStep(dt);
+window.VBGull?.step(dt);
+birthdayStep(dt);
+
+// 第五階段：天氣動畫
+if (typeof window.vbWeatherStep === 'function') {
+  window.vbWeatherStep(dt);
+}
+if (typeof worldItemsStep === 'function') {
+if (typeof window.vbDriftStep === 'function') {
+  window.vbDriftStep(dt);
+}
+  worldItemsStep(dt);
+}
+  
+stepBall(dt/2);
+stepBall(dt/2);
+  
+  /* net sway */
+  netAmp*=Math.exp(-2.5*dt);const pa=netG.attributes.position.array;
+  for(let i=0;i<pa.length;i+=3){const yn=1-(netBase[i+1]+.5);pa[i]=netAmp*yn*Math.sin(netBase[i+2]*1.3-clk*11)}
+  netG.attributes.position.needsUpdate=true;
+  /* flames */
+  flames.forEach(f=>{f.t+=dt;f.pop=Math.max(0,f.pop-dt);
+    const t=f.t,cur=t<.5?1-t/.5:t<4.5?0:t<7?(t-4.5)/2.5:1;
+    const s =
+     cur *
+     (1 + bday.fireBurst * 0.7 + bday.glow * 0.4) *
+     (1 + .08 * Math.sin(clk * 14 + f.i * 2) +
+     (f.pop > 0 ? .6 * Math.sin(f.pop / .6 * PI) : 0));
+                     
+    f.g.children[0].scale.set(s,s*(1+.1*Math.sin(clk*17)),s);f.g.children[1].scale.set(s,s,s);
+    f.gl.scale.setScalar(
+  3.2 * (1 + bday.fireBurst * 1.1 + bday.glow * 0.5)
+);
+
+f.gl.material.opacity =
+  Math.min(1, glowV + bday.fireBurst + bday.glow * 0.5) *
+  cur *
+  (.85 + .15 * Math.sin(clk * 9));
+
+f.pl.intensity =
+  (glowV + bday.fireBurst * 2.4 + bday.glow) *
+  cur * 1.6;
+});
+  poles.forEach(p=>{p.material.emissive.lerp(cA.set(0),.1)});
+  /* trees */
+  trees.forEach(o=>{if(o.j>0){o.j=Math.max(0,o.j-dt*1.4);const w=Math.sin((1-o.j)*PI*4)*o.j;o.g.scale.set(1+.12*w,1-.1*w,1+.12*w);o.g.rotation.z=.08*w}else{o.g.scale.set(1,1,1);o.g.rotation.z=0}});
+ 
+/* ===== 樹葉飄落動畫 ===== */
+
+for (let i = fallingLeaves.length - 1; i >= 0; i--) {
+
+  const leaf = fallingLeaves[i];
+  const mesh = leaf.mesh;
+
+  leaf.age += dt;
+
+  // 緩慢落下
+  mesh.position.y -= leaf.speed * dt;
+
+  // 左右自然飄動
+  mesh.position.x += (
+    leaf.driftX +
+    Math.sin(leaf.age * 3 + leaf.phase) * 0.25
+  ) * dt;
+
+  mesh.position.z += leaf.driftZ * dt;
+
+  // 葉片在空中翻轉
+  mesh.rotation.x += dt * 0.8;
+  mesh.rotation.z += leaf.spin * dt;
+
+  // 靠近地面時漸漸透明
+  mesh.material.opacity = Math.max(
+    0,
+    Math.min(1, (mesh.position.y - 0.06) / 0.5)
+  );
+
+  // 葉片落地後移除
+  if (mesh.position.y <= 0.08 || leaf.age > 8) {
+
+    sc.remove(mesh);
+    mesh.material.dispose();
+
+    fallingLeaves.splice(i, 1);
+  }
+}
+
+  /* clouds */
+  clouds.forEach(o=>{o.a+=dt*.004;o.g.position.x=Math.cos(o.a)*o.r;o.g.position.z=Math.sin(o.a)*o.r;o.p+=dt;
+    o.parts.forEach(q=>{const t=o.p;let sc2=1,al=cloudV*.9;
+      if(t<10){const e=Math.min(1,t/1.2);q.m.position.x+=q.v.x*dt*(1-e)*2;q.m.position.z+=q.v.z*dt*(1-e)*2;sc2=t<1.4?1-t/1.4:0;al=t<1.4?al*(1-t/1.4):0}
+      else if(t<12){sc2=Math.min(1,(t-10)/2);al=cloudV*.9*sc2;if(t<10.05)q.m.position.set(q.s.x*0,q.m.position.y,q.m.position.z)}
+      q.m.scale.set(q.s.x*Math.max(.01,sc2),q.s.y*Math.max(.01,sc2),q.s.z*Math.max(.01,sc2));q.m.material.opacity=al});
+    if(o.p>12){o.parts.forEach((q,k)=>q.m.position.set(k*6-9,q.m.position.y,q.m.position.z))}});
+  /* stars */
+ 
+stars.forEach(o => {
+
+  // 點擊效果約持續一秒
+  if (o.pop > 0) {
+    o.pop = Math.max(0, o.pop - dt * 1.0);
+  }
+
+  // 保留原本的自然閃爍
+  const tw =
+    0.75 + 0.25 * Math.sin(clk * 2 + o.ph);
+
+ o.s.material.opacity = Math.min(
+   1,
+   starV * tw +
+   bday.starFlash *
+   (0.55 + 0.35 * Math.sin(clk * 12 + o.ph))
+ );
+
+  // 點擊時的光芒強度
+  const pulse = Math.sin(o.pop * PI);
+
+  // 星星最多放大 30%
+ o.s.scale.setScalar(
+  o.baseSize * (1 + 0.3 * pulse)
+);
+
+  // 額外的柔和光暈
+  if (o.halo) {
+
+    // 光暈逐漸出現、再逐漸消失
+    o.halo.material.opacity =
+      starV * 0.65 * pulse;
+
+    // 光暈也有非常輕微的擴張
+    o.halo.scale.setScalar(
+      4.5 * (1 + 0.2 * pulse)
+    );
+  }
+});
+
+  // 生日當下：讓原有星星移動成文字
+// 結束後返回夜空原本的位置
+moveBirthdayStars();
+  for(let i=rings.length-1;i>=0;i--){const q=rings[i];q.t+=dt*1.8;q.r.scale.setScalar(1+q.t*5);q.r.material.opacity=Math.max(0,1-q.t);if(q.t>=1){sc.remove(q.r);q.r.geometry.dispose();q.r.material.dispose();rings.splice(i,1)}}
+
+  
+  if (typeof window.vbRoamStep === 'function') {
+  window.vbRoamStep(dt);
+}
+
+camStep();
+  if (typeof worldSceneCameraStep === 'function') {
+    worldSceneCameraStep(dt);
+}
+  
+  if (typeof worldItemsRenderStep === 'function') {
+    worldItemsRenderStep();
+  }
+  
+  R.render(sc, cam);
+  requestAnimationFrame(frame);
+  }
+requestAnimationFrame(now => {
+  frame(now);
+  R.domElement.dataset.rendered = 'true';
+});
+
+/* mood faces in flat art style */
+const N='#1d2a50',sk=`stroke="${N}" stroke-width="2.4" stroke-linecap="round" fill="none"`;
+
+const FACE = [
+  // 0 喜悅
+  ['#f2e06b', `
+    <path d="M10 17 Q14 12 18 17 M22 17 Q26 12 30 17" ${sk}/>
+    <path d="M11 23 Q20 36 29 23 Z" fill="${N}"/>
+    <ellipse cx="20" cy="29.5" rx="4" ry="2.2" fill="#e8756a"/>
+    <ellipse cx="8.5" cy="24" rx="2.6" ry="1.8" fill="#e8a39a" opacity=".7"/>
+    <ellipse cx="31.5" cy="24" rx="2.6" ry="1.8" fill="#e8a39a" opacity=".7"/>
+  `],
+  // 1 悲傷
+  ['#52aed4', `
+    <path d="M9 16 L17 12 M31 16 L23 12" ${sk}/>
+    <circle cx="14" cy="20" r="2.6" fill="${N}"/>
+    <circle cx="26" cy="20" r="2.6" fill="${N}"/>
+    <path d="M13 31 Q20 24 27 31" ${sk}/>
+    <path d="M13 23 Q10.5 27 13 29.5 Q15.5 27 13 23 Z" fill="#ffffff"/>
+  `],
+  // 2 憤怒
+  ['#cc5a38', `
+    <path d="M9 13 L17 17 M31 13 L23 17" stroke="${N}" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="14" cy="21.5" r="2.6" fill="${N}"/>
+    <circle cx="26" cy="21.5" r="2.6" fill="${N}"/>
+    <path d="M14 31 Q20 27 26 31" ${sk}/>
+  `],
+  // 3 恐懼
+  ['#355c97', `
+    <path d="M8 13 L17 9 M32 13 L23 9" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="13.5" cy="19" r="4.6" fill="#ffffff"/>
+    <circle cx="26.5" cy="19" r="4.6" fill="#ffffff"/>
+    <circle cx="13.5" cy="19.5" r="1.8" fill="${N}"/>
+    <circle cx="26.5" cy="19.5" r="1.8" fill="${N}"/>
+    <ellipse cx="20" cy="31" rx="3.4" ry="4.4" fill="${N}"/>
+    <path d="M32 10 Q29 15 32 17 Q35 15 32 10 Z" fill="#d9f5ff"/>
+  `],
+  // 4 厭惡
+  ['#86b99a', `
+    <path d="M9 14 Q13 12 17 15 M23 15 Q27 12 31 14" ${sk}/>
+    <path d="M9 20 H17 M23 20 H31" ${sk}/>
+    <path d="M11 29 Q15 25 19 29 T27 29" ${sk}/>
+  `],
+  // 5 驚訝
+  ['#f5ead8', `
+    <path d="M9 11 Q13 7 17 11 M23 11 Q27 7 31 11" ${sk}/>
+    <circle cx="14" cy="19" r="3.2" fill="${N}"/>
+    <circle cx="26" cy="19" r="3.2" fill="${N}"/>
+    <circle cx="15" cy="18" r="1" fill="#ffffff"/>
+    <circle cx="27" cy="18" r="1" fill="#ffffff"/>
+    <ellipse cx="20" cy="30" rx="4" ry="5.2" fill="${N}"/>
+  `],
+  // 6 羞恥
+  ['#e8a39a', `
+    <path d="M9 15 L16 13 M31 15 L24 13" ${sk}/>
+    <circle cx="14" cy="20" r="2.4" fill="${N}"/>
+    <circle cx="26" cy="20" r="2.4" fill="${N}"/>
+    <ellipse cx="9" cy="26" rx="4.5" ry="3" fill="#cc5a38" opacity=".6"/>
+    <ellipse cx="31" cy="26" rx="4.5" ry="3" fill="#cc5a38" opacity=".6"/>
+    <path d="M15 31 Q17.5 29 20 31 T25 31" ${sk}/>
+    <path d="M33 9 Q30 14 33 16 Q36 14 33 9 Z" fill="#d9f5ff"/>
+  `],
+  // 7 愛
+  ['#e0a176', `
+    <path transform="translate(14 19)" d="M0 4.5 C-7 -.5 -4.5 -7.5 0 -3.5 C4.5 -7.5 7 -.5 0 4.5 Z" fill="#cc5a38"/>
+    <path transform="translate(26 19)" d="M0 4.5 C-7 -.5 -4.5 -7.5 0 -3.5 C4.5 -7.5 7 -.5 0 4.5 Z" fill="#cc5a38"/>
+    <path d="M13 27 Q20 34 27 27" ${sk}/>
+    <ellipse cx="8.5" cy="26" rx="3" ry="2" fill="#f0b0a0" opacity=".85"/>
+    <ellipse cx="31.5" cy="26" rx="3" ry="2" fill="#f0b0a0" opacity=".85"/>
+  `]
+];
+  
+/* ===== 心情板：13 張原創表情貼 ===== */
+
+const MOODS = [
+  // 保留原本八種心情的順序，避免影響既有紀錄
+  { name: '喜悅', emoji: '😊', img: 'assets/moods/joy.png' },
+  { name: '悲傷', emoji: '😭', img: 'assets/moods/sad.png' },
+  { name: '憤怒', emoji: '😡', img: 'assets/moods/angry.png' },
+  { name: '焦慮', emoji: '😣', img: 'assets/moods/anxiety.png' },
+  { name: '空虛', emoji: '😶', img: 'assets/moods/lost_soul.png' },
+  { name: '無助', emoji: '😮‍💨', img: 'assets/moods/helpless.png' },
+  { name: '尷尬', emoji: '😅', img: 'assets/moods/embarrassment.png' },
+  { name: '愛',   emoji: '🥰', img: 'assets/moods/love.png' },
+
+  // 新增五種心情
+  { name: '厭惡', emoji: '😒', img: 'assets/moods/dislike.png' },
+  { name: '期待', emoji: '🤩', img: 'assets/moods/expect.png' },
+  { name: '好喔', emoji: '😑', img: 'assets/moods/fine.png' },
+  { name: '嗚嗚', emoji: '🥺', img: 'assets/moods/ugh.png' },
+  { name: '無表情', emoji: '😶', img: 'assets/moods/x.png' }
+];
+
+const NAMES = MOODS.map(m => m.name);
+const EMOJI = MOODS.map(m => m.emoji);
+// 心情板視覺排列：依色彩過渡，love 固定第一
+// 不改變原本紀錄使用的索引
+const MOOD_DISPLAY_ORDER = [
+  7,  // love
+  2,  // angry
+  3,  // anxiety
+  12, // x
+  0,  // joy
+  9,  // expect
+  6,  // embarrassment
+  8,  // dislike
+  10, // fine
+  1,  // sad
+  11, // ugh
+  5,  // helpless
+  4   // lost_soul
+];
+const face = i => {
+  const m = MOODS[i];
+  if (!m) return '';
+
+  // 有圖片就用你畫的；路徑錯了或檔案不見時，自動改顯示 emoji
+  if (m.img) {
+    return `<img src="${m.img}" alt="${m.name}" width="40" height="40" decoding="async"
+      onerror="this.replaceWith(document.createTextNode('${m.emoji}'))">`;
+  }
+
+  // 沒有圖片時，使用上面 FACE 裡原本畫好的 SVG
+  if (FACE[i]) {
+    return `
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18" fill="${FACE[i][0]}"/>
+        ${FACE[i][1]}
+      </svg>`;
+  }
+
+  return m.emoji;
+};
+
+
+/* hidden mood pad */
+let notes=[];try{notes=JSON.parse(vbStore.getItem('vb-notes')||'[]').map(n=>typeof n==='string'?{t:n,e:-1,d:0}:n)}catch(e){}
+const save=()=>{try{vbStore.setItem('vb-notes',JSON.stringify(notes))}catch(e){}};
+const pad=$('#pad'),card=$('#card'),tx=$('#tx');let selE=-1;
+function drawEm() {
+  const w = $('#ems');
+  const previousScroll = w.scrollLeft;
+
+  w.textContent = '';
+
+  MOOD_DISPLAY_ORDER.forEach(i => {
+    const e = document.createElement('button');
+
+    e.className = 'em' + (i === selE ? ' sel' : '');
+    e.innerHTML = face(i);
+    e.setAttribute('aria-label', NAMES[i]);
+
+    e.onclick = () => {
+      selE = selE === i ? -1 : i;
+      drawEm();
+    };
+
+    w.append(e);
+  });
+
+  // 點選表情後，維持原本的橫向捲動位置
+  w.scrollLeft = previousScroll;
+}
+function paint(){const ul=$('#list');ul.textContent='';
+  notes.forEach((n,i)=>{const li=document.createElement('li'),d=document.createElement('div'),x=document.createElement('button');
+    if(n.e>=0)li.insertAdjacentHTML('afterbegin',face(n.e));
+    d.textContent=n.t;x.textContent='擦掉';x.onclick=()=>{notes.splice(i,1);save();paint()};li.append(d,x);ul.append(li)})}
+drawEm();paint();
+  // ===== 心情板：滑鼠左右拖曳 =====
+
+const moodStrip = document.querySelector('#ems');
+
+let moodPointer = null;
+let moodSuppressUntil = 0;
+
+moodStrip.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+
+  moodPointer = {
+    id: e.pointerId,
+    x: e.clientX,
+    scroll: moodStrip.scrollLeft,
+    moved: false
+  };
+});
+
+window.addEventListener('pointermove', e => {
+  if (!moodPointer || e.pointerId !== moodPointer.id) return;
+
+  const dx = e.clientX - moodPointer.x;
+
+  // 移動超過 6px 才視為拖曳
+  if (!moodPointer.moved && Math.abs(dx) < 6) return;
+
+  moodPointer.moved = true;
+  moodStrip.scrollLeft = moodPointer.scroll - dx;
+
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('pointerup', e => {
+  if (!moodPointer || e.pointerId !== moodPointer.id) return;
+
+  // 拖曳後不誤觸選取表情
+  if (moodPointer.moved) {
+    moodSuppressUntil = performance.now() + 180;
+  }
+
+  moodPointer = null;
+});
+
+window.addEventListener('pointercancel', e => {
+  if (moodPointer?.id === e.pointerId) {
+    moodPointer = null;
+  }
+});
+
+moodStrip.addEventListener('click', e => {
+  if (performance.now() >= moodSuppressUntil) return;
+
+  moodSuppressUntil = 0;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+function boardRect(){const xs=[],ys=[];[-1.7,1.7].forEach(x=>[1.5,3.4].forEach(y=>{const v=new T3.Vector3(x,y,.13).applyMatrix4(board.matrixWorld).project(cam);xs.push((v.x+1)/2*innerWidth);ys.push((1-v.y)/2*innerHeight)}));
+  const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b2=Math.max(...ys);return {left:l,top:t,width:r-l,height:b2-t}}
+function flip(){const r=boardRect(),c=card.getBoundingClientRect();card.style.transform=`translate(${r.left+r.width/2-c.left-c.width/2}px,${r.top+r.height/2-c.top-c.height/2}px) scale(${Math.max(.05,r.width/c.width)})`}
+function openPad(){board.updateMatrixWorld(true);pad.hidden=false;pad.classList.remove('on');card.style.transition='none';card.style.transform='none';flip();
+  void card.offsetWidth;card.style.transition='transform .55s cubic-bezier(.2,.8,.2,1)';card.style.transform='none';pad.classList.add('on');board.visible=false;setTimeout(()=>tx.focus(),560)}
+function closePad(){flip();pad.classList.remove('on');setTimeout(()=>{pad.hidden=true;board.visible=true},520)}
+$('#x').onclick=closePad;$('#back').onclick=closePad;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!pad.hidden)closePad()});
+const HINT='只存在你這台裝置的瀏覽器裡';
+$('#send').onclick=()=>{const t=tx.value.trim();if(!t)return;
+  notes.unshift({t,e:selE,d:Date.now()});save();tx.value='';selE=-1;drawEm();paint();sfxSend();
+  bv.set(rnd(-1,1),12,rnd(-1,1));$('#hint').textContent='已收進球場，球也跳起來了';setTimeout(()=>$('#hint').textContent=HINT,2500)};
+
+/* ===== 心情板：完整遊戲 JSON 備份與匯入 ===== */
+
+// 只備份遊戲實際使用的資料，不包含同網站其他資料。
+// 正式版與 vbDev=1 開發版仍透過 vbStore 各自隔離。
+const VB_SAVE_KEYS = [
+  'vb-notes',
+  'vb-visit-dates',
+  'vb-items-seen',
+  'vb-items-touched',
+  'vb-item-layout',
+  'vb-roam-ui-v1',
+  'vb-music',
+  'vb-music-volume',
+'vb-music-last-volume',
+'vb-sfx-volume',
+'vb-boat-cabin-v1'
+];
+
+function showMoodHint(message) {
+  $('#hint').textContent = message;
+  clearTimeout(showMoodHint.timer);
+  showMoodHint.timer = setTimeout(() => {
+    $('#hint').textContent = HINT;
+  }, 2500);
+}
+
+function saveJsonFile(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: 'application/json;charset=utf-8'
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// 本機模式：將心情、解鎖、場景擺放及設定一起備份。
+$('#dl').onclick = () => {
+  try {
+    const storage = {};
+    for (const key of VB_SAVE_KEYS) {
+      storage[key] = vbStore.getItem(key);
+    }
+    // 從最新的記憶體狀態寫入心情紀錄，兼容舊版文字紀錄。
+    storage['vb-notes'] = JSON.stringify(notes);
+
+    const backup = {
+      format: 'volleyball-game-save',
+      version: 2,
+      scope: VB_IS_DEV ? 'development' : 'production',
+      exportedAt: new Date().toISOString(),
+      storage
+    };
+    const date = new Date().toLocaleDateString('sv-SE');
+    saveJsonFile(backup, `排球場完整存檔-${date}.json`);
+    showMoodHint('已下載完整遊戲存檔');
+  } catch (error) {
+    console.error('下載存檔失敗：', error);
+    showMoodHint('下載失敗，請檢查瀏覽器儲存權限');
+  }
+};
+
+$('#ul').onclick = () => $('#ulFile').click();
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' &&
+    !Array.isArray(value);
+}
+
+// 驗證完整存檔。拒絕任意 localStorage 鍵名，避免覆蓋非遊戲資料。
+function checkGameSave(data) {
+  if (!isRecord(data) ||
+      data.format !== 'volleyball-game-save' ||
+      data.version !== 2 ||
+      !isRecord(data.storage)) {
+    throw new Error('不支援的完整存檔格式');
+  }
+  if (data.scope !== (VB_IS_DEV ? 'development' : 'production')) {
+    throw new Error('正式版與開發版存檔不能混用');
+  }
+  const keys = Object.keys(data.storage);
+
+// 舊版備份可能沒有船艙資料。
+// 允許匯入，但不刪除現有船艙收藏。
+
+const oldKeys = VB_SAVE_KEYS.filter(
+  key => key !== 'vb-boat-cabin-v1'
+);
+
+if (
+  keys.some(
+    key => !VB_SAVE_KEYS.includes(key)
+  ) ||
+  oldKeys.some(
+    key => !Object.hasOwn(data.storage, key)
+  )
+) {
+  throw new Error(
+    '存檔欄位不完整或包含未知欄位'
+  );
+}
+
+for (const key of keys) {
+    const raw = data.storage[key];
+    if (raw === null) continue;
+    if (typeof raw !== 'string' || raw.length > 1400000) {
+      throw new Error(`存檔欄位不正確：${key}`);
+    }
+
+    if (['vb-music', 'vb-music-volume',
+         'vb-music-last-volume', 'vb-sfx-volume'].includes(key)) {
+      if (key === 'vb-music' && raw !== 'on' && raw !== 'off') {
+        throw new Error('音樂開關資料不正確');
+      }
+      if (key !== 'vb-music' &&
+          (!/^\d{1,3}$/.test(raw) || Number(raw) > 100)) {
+        throw new Error('音量設定資料不正確');
+      }
+      continue;
+    }
+
+    const parsed = JSON.parse(raw);
+    if (key === 'vb-notes') {
+      if (!Array.isArray(parsed) || parsed.length > 10000 ||
+          !parsed.every(n => typeof n === 'string' ? n.length <= 600 :
+            (isRecord(n) && typeof n.t === 'string' &&
+             n.t.length <= 600 &&
+             (n.e === undefined || (Number.isInteger(n.e) &&
+               n.e >= -1 && n.e < MOODS.length)) &&
+             (n.d === undefined || Number.isFinite(n.d))))) {
+        throw new Error('心情紀錄格式不正確');
+      }
+    } else if (key === 'vb-visit-dates') {
+      if (!Array.isArray(parsed) || parsed.length > 10000 ||
+          !parsed.every(d => typeof d === 'string' &&
+            /^\d{4}-\d{2}-\d{2}$/.test(d))) {
+        throw new Error('造訪日期資料不正確');
+      }
+    } else if (key === 'vb-boat-cabin-v1') {
+
+  if (
+    !isRecord(parsed) ||
+
+    (parsed.letters !== undefined &&
+      !Array.isArray(parsed.letters)) ||
+
+    (parsed.bottles !== undefined &&
+      !Array.isArray(parsed.bottles)) ||
+
+    (parsed.entries !== undefined &&
+      !Array.isArray(parsed.entries)) ||
+
+    (parsed.sheets !== undefined &&
+      !Array.isArray(parsed.sheets)) ||
+
+    (parsed.collectedBottleIds !== undefined &&
+      (
+        !Array.isArray(parsed.collectedBottleIds) ||
+        parsed.collectedBottleIds.length > 500
+      ))
+  ) {
+    throw new Error(
+      '船艙收藏資料格式不正確'
+    );
+  }
+      if (!isRecord(parsed) ||
+          (parsed.sticks !== undefined && typeof parsed.sticks !== 'boolean')) {
+        throw new Error('操作設定資料不正確');
+      }
+    } else if (key === 'vb-item-layout') {
+      if (!isRecord(parsed) || Object.keys(parsed).length > 50 ||
+          !Object.entries(parsed).every(([id, o]) =>
+            id.length <= 50 && isRecord(o) &&
+            Number.isFinite(o.x) && Number.isFinite(o.z) &&
+            Math.abs(o.x) <= 100 && Math.abs(o.z) <= 100 &&
+            typeof o.stored === 'boolean' &&
+            Number.isFinite(o.rot) && Math.abs(o.rot) <= 100)) {
+        throw new Error('物件位置資料不正確');
+      }
+    } else {
+      // 已看過、已互動物件：以物件 ID 為鍵、布林值為狀態。
+      if (!isRecord(parsed) || Object.keys(parsed).length > 50 ||
+          !Object.entries(parsed).every(([id, value]) =>
+            id.length <= 50 && typeof value === 'boolean')) {
+        throw new Error('物件進度資料不正確');
+      }
+    }
+  }
+  return data.storage;
+}
+
+// 舊版「心情板紀錄.json」仍可匯入，採合併方式、不覆蓋其他進度。
+function mergeOldMoodBackup(data) {
+  const incoming = Array.isArray(data) ? data : data?.notes;
+  if (!Array.isArray(incoming) || incoming.length > 10000) {
+    throw new Error('舊版心情紀錄格式不正確');
+  }
+  const existing = new Set(notes.map(n => JSON.stringify([n.t, n.e, n.d])));
+  let added = 0;
+  for (const item of incoming) {
+    const original = typeof item === 'string' ? {t: item} : item;
+    if (!isRecord(original) || typeof original.t !== 'string') continue;
+    const note = {
+      t: original.t.slice(0, 600),
+      e: Number.isInteger(original.e) && original.e >= -1 &&
+         original.e < MOODS.length ? original.e : -1,
+      d: Number.isFinite(original.d) ? original.d : 0
+    };
+    if (!note.t.trim()) continue;
+    const key = JSON.stringify([note.t, note.e, note.d]);
+    if (existing.has(key)) continue;
+    notes.push(note);
+    existing.add(key);
+    added++;
+  }
+  notes.sort((a,b) => (b.d || 0) - (a.d || 0));
+  save();
+  paint();
+  showMoodHint(`成功匯入 ${added} 則舊版心情紀錄`);
+}
+
+// 完整存檔採「還原」而非合併，避免日期與物件配置互相衝突。
+function restoreGameSave(storage) {
+
+  const previous = {};
+
+  // 只還原備份實際包含的資料。
+  // 舊版備份不會刪除新加入的船艙收藏。
+
+  const incomingKeys = Object.keys(storage);
+
+  for (const key of incomingKeys) {
+    previous[key] = vbStore.getItem(key);
+  }
+
+  try {
+
+    for (const key of incomingKeys) {
+
+      if (storage[key] === null) {
+        vbStore.removeItem(key);
+      } else {
+        vbStore.setItem(key, storage[key]);
+      }
+
+    }
+
+  } catch (error) {
+
+    for (const key of incomingKeys) {
+
+      try {
+
+        if (previous[key] === null) {
+          vbStore.removeItem(key);
+        } else {
+          vbStore.setItem(key, previous[key]);
+        }
+
+      } catch (rollbackError) {
+
+        console.error(
+          '存檔回復失敗：',
+          rollbackError
+        );
+
+      }
+    }
+
+    throw error;
+  }
+
+  // 還原後重新載入遊戲。
+  location.reload();
+}
+
+$('#ulFile').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 2000000) throw new Error('存檔超過 2 MB');
+    const data = JSON.parse(await file.text());
+
+    if (isRecord(data) && data.format === 'volleyball-game-save') {
+      const storage = checkGameSave(data);
+      if (!confirm('完整存檔會覆蓋此瀏覽器現有的遊戲進度（包含心情、造訪天數和排球車）。\n\n建議先下載現有存檔備份。確定要還原嗎？')) return;
+      restoreGameSave(storage);
+    } else if (Array.isArray(data) ||
+               (isRecord(data) && Array.isArray(data.notes))) {
+      mergeOldMoodBackup(data);
+    } else {
+      throw new Error('無法辨識的存檔格式');
+    }
+  } catch (error) {
+    console.error('匯入失敗：', error);
+    alert(`匯入失敗：${error.message}`);
+  } finally {
+    e.target.value = '';
+  }
+});
+
+
+
+/* ===== 精簡版自然音效系統 ===== */
+
+let impactAudioCtx = null;
+let lastImpactTime = 0;
+
+// 互動物件共用音效音量。首次操作時準備音檔，讓動畫稍後也能在 Safari 發聲。
+const weatherSoundLevel = 0.9;
+const itemSoundLevels = {
+  'cat-meow': .62, 'tree-rustle': .30, 'bottle-splash': .52,
+  'bag-zipper': .48, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58,
+  'champagne-pour': .17, 'weather-thunder': .40 * weatherSoundLevel, 'rainbow-touch': .19 * weatherSoundLevel
+};
+const itemBuffers = new Map();
+const playingItems = new Map();
+let itemOutput;
+
+function loadItemSound(name) {
+  if (!itemBuffers.has(name)) {
+    const buffer = fetch('assets/sounds/' + name + '.mp3')
+      .then(response => {
+        if (!response.ok) throw new Error('Missing sound: ' + name);
+        return response.arrayBuffer();
+      })
+      .then(bytes => impactAudioCtx.decodeAudioData(bytes))
+      .catch(() => { itemBuffers.delete(name); return null; });
+    itemBuffers.set(name, buffer);
+  }
+  return itemBuffers.get(name);
+}
+
+function prepareItemAudio() {
+  if (!AudioContextClass || !getSfxVolumeLevel()) return;
+  if (!impactAudioCtx) impactAudioCtx = new AudioContextClass();
+  if (!itemOutput) {
+    itemOutput = impactAudioCtx.createGain();
+    itemOutput.gain.value = getSfxVolumeLevel();
+    itemOutput.connect(impactAudioCtx.destination);
+    Object.keys(itemSoundLevels).forEach(loadItemSound);
+  }
+  if (impactAudioCtx.state !== 'running') return impactAudioCtx.resume().catch(() => {});
+}
+for (const event of ['pointerup', 'keydown', 'click']) {
+  window.addEventListener(event, prepareItemAudio, { capture: true, passive: true });
+}
+
+async function playItemSound(name, signal) {
+  if (!getSfxVolumeLevel()) return;
+  await prepareItemAudio();
+  if (!itemOutput) return;
+  const buffer = await loadItemSound(name);
+  if (!buffer || signal?.aborted || !getSfxVolumeLevel() || impactAudioCtx.state !== 'running') return;
+  const previous = playingItems.get(name);
+  if (previous) previous.stop();
+  const source = impactAudioCtx.createBufferSource();
+  const gain = impactAudioCtx.createGain();
+  gain.gain.value = itemSoundLevels[name];
+  source.buffer = buffer;
+  source.connect(gain);
+  gain.connect(itemOutput);
+  playingItems.set(name, source);
+  const stop = () => source.stop();
+  signal?.addEventListener('abort', stop, { once: true });
+  source.onended = () => {
+    signal?.removeEventListener('abort', stop);
+    if (playingItems.get(name) === source) playingItems.delete(name);
+    source.disconnect();
+    gain.disconnect();
+  };
+  source.start();
+}
+
+// 柔和、低沉的球體撞擊聲
+function playSoftImpact(power = 0.5, crisp = false) {
+
+  const AudioClass =
+    window.AudioContext || window.webkitAudioContext;
+
+  if (!AudioClass || getSfxVolumeLevel() === 0) return;
+
+  const stamp = performance.now();
+
+  // 避免短時間重複播放
+  if (stamp - lastImpactTime < 85) return;
+
+  lastImpactTime = stamp;
+
+  if (!impactAudioCtx) {
+    impactAudioCtx = new AudioClass();
+  }
+
+  const ctx = impactAudioCtx;
+
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+
+  const duration = crisp ? .065 : .13;
+  const length = Math.ceil(ctx.sampleRate * duration);
+
+  const buffer = ctx.createBuffer(
+    1,
+    length,
+    ctx.sampleRate
+  );
+
+  const data = buffer.getChannelData(0);
+
+  // 短促的撞擊雜訊，不使用電子音高
+  for (let i = 0; i < length; i++) {
+    const fade = Math.pow(1 - i / length, 2);
+    data[i] = (Math.random() * 2 - 1) * fade;
+  }
+
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+
+  // 低通濾波，讓聲音更悶
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = crisp ? 2300 : 320;
+  filter.Q.value = 0.7;
+
+  const gain = ctx.createGain();
+  const now = ctx.currentTime;
+
+  const strength = Math.max(
+    0.1,
+    Math.min(1, power)
+  );
+
+  const volume =
+    (0.07 + strength * 0.12) * getSfxVolumeLevel();
+
+  gain.gain.setValueAtTime(0.0001, now);
+
+  gain.gain.exponentialRampToValueAtTime(
+    volume,
+    now + 0.008
+  );
+
+  gain.gain.exponentialRampToValueAtTime(
+    0.0001,
+    now + duration
+  );
+
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+
+  source.start(now);
+  source.stop(now + duration);
+
+  source.onended = () => {
+    source.disconnect();
+    filter.disconnect();
+    gain.disconnect();
+  };
+}
+
+// 一般落地：較輕的悶響
+const sfxBounce = k => playSoftImpact(k * 0.65);
+
+// 殺球落地：稍強的悶響
+const sfxSpike = () => playSoftImpact(1);
+
+// 以下舊音效全部靜音
+// 暫時保留函式名稱，避免影響原本互動程式
+
+const sfxTap = () => {};
+const sfxRise = () => {};
+const sfxWhoosh = () => {};
+const sfxNet = () => {};
+const sfxBlow = () => {};
+const sfxPole = () => {};
+const sfxStar = () => {};
+const sfxCloud = () => {};
+const sfxSun = () => {};
+const sfxBoard = () => {};
+const sfxSend = () => {};
+const sfxRecall = () => {};
+
+/* ===== 背景音樂系統 ===== */
+
+const musicButton = $('#musicToggle');
+
+const AudioContextClass =
+  window.AudioContext || window.webkitAudioContext;
+
+// 記住上次音樂開關狀態
+let musicOn = true;
+
+try {
+  musicOn = vbStore.getItem('vb-music') !== 'off';
+} catch (e) {}
+
+let musicCtx = null;
+let musicMaster = null;
+let musicTimer = null;
+let dayBus, nightBus;
+let nightBuffer = null, nightSource = null, nightLoading = false;
+let nightRetryAfter = 0, nightOffset = 0, nightStartedAt = 0;
+let nightMix = -1, nightPauseTimer = null;
+
+// 和天空共用遊戲時鐘，點太陽與自然入夜會經過相同的漸變。
+function nightMusicAmount() {
+  const h = Tm % 24;
+  if (h < 4.5) return 1;
+  if (h < 5.5) return 5.5 - h;
+  return Math.max(0, Math.min(1, (h - 17) / 1.5));
+}
+
+async function loadNightMusic() {
+  nightLoading = true;
+  try {
+    const response = await fetch('./assets/music/moonlight.mp3');
+    if (!response.ok) throw new Error('Moonlight ' + response.status);
+    nightBuffer = await musicCtx.decodeAudioData(await response.arrayBuffer());
+  } catch {
+    nightRetryAfter = performance.now() + 5000;
+  } finally {
+    nightLoading = false;
+  }
+}
+
+function pauseNightMusic(rewind = false) {
+  if (nightSource) {
+    nightOffset = (musicCtx.currentTime - nightStartedAt) % nightBuffer.duration;
+    nightSource.stop();
+    nightSource.disconnect();
+    nightSource = null;
+  }
+  if (rewind) nightOffset = 0;
+}
+
+function pauseNightAfterFade() {
+  clearTimeout(nightPauseTimer);
+  nightPauseTimer = setTimeout(pauseNightMusic, 1600);
+}
+
+function updateNightMix() {
+  const amount = nightMusicAmount();
+  const approachingNight = (Tm % 24) >= 16.5;
+  if ((amount > 0 || approachingNight) && !nightBuffer && !nightLoading && performance.now() >= nightRetryAfter) {
+    loadNightMusic();
+  }
+  const now = musicCtx.currentTime;
+  if (amount > 0 && nightBuffer && !nightSource) {
+    nightSource = musicCtx.createBufferSource();
+    nightSource.buffer = nightBuffer;
+    nightSource.loop = true;
+    nightSource.connect(nightBus);
+    nightSource.start(now, nightOffset);
+    nightStartedAt = now - nightOffset;
+  }
+  // 音檔可播放後才退掉白天的旋律。快速切換也從當下音量接續。
+  const mix = nightSource ? amount : 0;
+  if (mix !== nightMix) {
+    dayBus.gain.setTargetAtTime(1 - mix, now, 1.4);
+    nightBus.gain.setTargetAtTime(0.42 * mix, now, 1.4);
+    nightMix = mix;
+  }
+  if (amount === 0 && nightBus.gain.value < 0.0003) pauseNightMusic(true);
+}
+
+let musicStep = 0;
+let nextMusicTime = 0;
+
+// 音樂速度：數字越大，旋律越慢
+const MUSIC_SPEED = 0.8;
+
+// 四組柔和和弦
+const MUSIC_CHORDS = [
+  [60, 64, 67, 71],
+  [57, 60, 64, 67],
+  [53, 57, 60, 64],
+  [55, 59, 62, 67]
+];
+
+// 旋律音符的排列
+const MUSIC_PATTERN = [0, 2, 1, 3, 2, 1, 0, 2];
+// ===== 生日音樂：慢速音樂盒旋律 =====
+// 與一般背景音樂分開控制音量
+
+let birthdayMusicBus = null;
+let birthdayAudioStart = null;
+
+// 音高採 MIDI 數字，第二個數字是音符時值
+const BIRTHDAY_MELODY = [
+
+  [60,.35], [60,.35], [62,.72],
+  [60,.72], [65,.72], [64,1.10],
+
+  [60,.35], [60,.35], [62,.72],
+  [60,.72], [67,.72], [65,1.10],
+
+  [60,.35], [60,.35], [72,.72],
+  [69,.72], [65,.72], [64,.72],
+  [62,1.12],
+
+  [70,.35], [70,.35], [69,.72],
+  [65,.72], [67,.72], [65,2.15]
+
+];
+
+
+// ===== 產生柔和的生日音符 =====
+
+function birthdayTone(
+  midi,
+  at,
+  duration,
+  strength
+) {
+
+  if (!musicCtx || !birthdayMusicBus) return;
+
+  const hz =
+    440 * Math.pow(
+      2,
+      (midi - 69) / 12
+    );
+
+  // 主音加上極淡的八度泛音
+  for (const [ratio, volume] of [
+    [1, strength],
+    [2, strength * .14]
+  ]) {
+
+    const osc =
+      musicCtx.createOscillator();
+
+    const gain =
+      musicCtx.createGain();
+
+    osc.type = 'sine';
+
+    osc.frequency.setValueAtTime(
+      hz * ratio,
+      at
+    );
+
+    gain.gain.setValueAtTime(
+      .0001,
+      at
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+      Math.max(.0002, volume),
+      at + .045
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+      .0001,
+      at + duration
+    );
+
+    osc.connect(gain);
+    gain.connect(birthdayMusicBus);
+
+    osc.start(at);
+    osc.stop(at + duration + .025);
+
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+
+  }
+
+}
+
+
+// ===== 開始生日音樂 =====
+
+function beginBirthdayMusic() {
+
+  birthdayAudioStart = null;
+
+  // 玩家原本關閉音樂，就保持靜音
+  if (
+    !musicAudible() ||
+    !AudioContextClass
+  ) return;
+
+  prepareMusicAudio();
+
+  if (!musicCtx || !musicMaster) return;
+
+  const now = musicCtx.currentTime;
+
+  birthdayAudioStart = now;
+
+
+  // 停止一般背景音樂繼續排入新音符
+  if (musicTimer !== null) {
+
+    clearInterval(musicTimer);
+    musicTimer = null;
+
+  }
+
+
+  pauseNightAfterFade();
+
+  // 原本音樂漸弱
+  musicMaster.gain.cancelScheduledValues(now);
+
+  musicMaster.gain.setValueAtTime(
+    musicMaster.gain.value,
+    now
+  );
+
+  musicMaster.gain.linearRampToValueAtTime(
+    .0001,
+    now + 1.15
+  );
+
+
+  // 建立生日旋律專屬音量
+  birthdayMusicBus =
+    musicCtx.createGain();
+
+  birthdayMusicBus.gain.setValueAtTime(
+    .0001,
+    now
+  );
+
+  birthdayMusicBus.gain.linearRampToValueAtTime(
+    getMusicVolumeLevel() * .82,
+    now + 2
+  );
+
+  birthdayMusicBus.gain.setValueAtTime(
+    getMusicVolumeLevel() * .82,
+    now + 18.5
+  );
+
+  birthdayMusicBus.gain.linearRampToValueAtTime(
+    .0001,
+    now + 20
+  );
+
+  birthdayMusicBus.connect(
+    musicCtx.destination
+  );
+
+
+  // 生日旋律從 1.55 秒開始
+  let at = now + 1.55;
+
+  BIRTHDAY_MELODY.forEach(
+    ([midi, length], i) => {
+
+      birthdayTone(
+        midi,
+        at,
+
+        // 最後一個音延長到約第 20 秒
+        i === BIRTHDAY_MELODY.length - 1
+          ? length + .78
+          : length * .91,
+
+        .095
+      );
+
+      // 每句開頭加一個極輕的低音
+      if ([0, 6, 12, 19].includes(i)) {
+
+        const bass =
+          i === 6
+            ? 48
+            : i === 19
+              ? 46
+              : 53;
+
+        birthdayTone(
+          bass,
+          at,
+          2.15,
+          .018
+        );
+
+      }
+
+      at += length;
+
+    }
+  );
+
+}
+
+
+// ===== 生日音樂結束，恢復原本背景音樂 =====
+
+function endBirthdayMusic() {
+
+  birthdayAudioStart = null;
+
+  if (birthdayMusicBus && musicCtx) {
+
+    const bus = birthdayMusicBus;
+    const now = musicCtx.currentTime;
+
+    bus.gain.cancelScheduledValues(now);
+
+    bus.gain.setTargetAtTime(
+      .0001,
+      now,
+      .05
+    );
+
+    birthdayMusicBus = null;
+
+    setTimeout(() => {
+      bus.disconnect();
+    }, 500);
+
+  }
+
+  // 不改變玩家原本的音樂設定
+  if (musicAudible()) {
+    startMusic();
+  }
+
+}
+// 產生一個柔和的音符
+function playMusicNote(
+  midi,
+  start,
+  duration,
+  volume,
+  attack = 0.04
+) {
+
+  const oscillator = musicCtx.createOscillator();
+  const gain = musicCtx.createGain();
+
+  const frequency =
+    440 * Math.pow(2, (midi - 69) / 12);
+
+  oscillator.type = 'sine';
+  oscillator.frequency.setValueAtTime(
+    frequency,
+    start
+  );
+
+  gain.gain.setValueAtTime(0.0001, start);
+
+  gain.gain.exponentialRampToValueAtTime(
+    volume,
+    start + attack
+  );
+
+  gain.gain.exponentialRampToValueAtTime(
+    0.0001,
+    start + duration
+  );
+
+  oscillator.connect(gain);
+  gain.connect(dayBus);
+
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.02);
+}
+
+// 安排下一組旋律
+function scheduleMusic() {
+
+  if (musicCtx?.state !== 'running' || !musicAudible()) return;
+
+  // 分頁休眠後從現在接奏，跳過已經錯過的音符。
+  if (nextMusicTime < musicCtx.currentTime) nextMusicTime = musicCtx.currentTime + 0.02;
+  updateNightMix();
+  if (nightMix === 1 && dayBus.gain.value < 0.001) {
+    nextMusicTime = musicCtx.currentTime + 0.08;
+    return;
+  }
+
+  while (
+    nextMusicTime < musicCtx.currentTime + 0.6
+  ) {
+
+    const chordIndex =
+      Math.floor(musicStep / 8) % 4;
+
+    const noteIndex = musicStep % 8;
+
+    const chord = MUSIC_CHORDS[chordIndex];
+
+    // 每八拍加入柔和的背景和弦
+    if (noteIndex === 0) {
+
+      chord.forEach(midi => {
+        playMusicNote(
+          midi - 12,
+          nextMusicTime,
+          6.3,
+          0.028,
+          1.0
+        );
+      });
+    }
+
+    // 播放主要旋律
+    playMusicNote(
+      chord[MUSIC_PATTERN[noteIndex]] + 12,
+      nextMusicTime,
+      1.9,
+      0.11
+    );
+
+    nextMusicTime += MUSIC_SPEED;
+    musicStep++;
+  }
+}
+
+// 開始播放音樂
+async function startMusic() {
+
+  // 生日彩蛋播放時，不啟動一般背景旋律
+  if (bday.active) {
+    if (musicAudible() && AudioContextClass) {
+      if (!birthdayMusicBus) beginBirthdayMusic();
+      else prepareMusicAudio();
+    }
+    updateMusicButton();
+    applyMusicVolume();
+    return;
+  }
+
+  if (!musicAudible() || !AudioContextClass) {
+    return;
+  }
+
+  ensureMusicContext();
+
+  try {
+    if (musicCtx.state !== 'running') await musicCtx.resume();
+  } catch (e) {
+    return;
+  }
+
+  if (musicCtx.state !== 'running' || !musicAudible() || bday.active) return;
+  if (musicTimer !== null) {
+    applyMusicVolume();
+    updateMusicButton();
+    return;
+  }
+  clearTimeout(nightPauseTimer);
+
+  const now = musicCtx.currentTime;
+
+  // 音量漸漸變大
+  musicMaster.gain.cancelScheduledValues(now);
+
+musicMaster.gain.setTargetAtTime(
+  getMusicVolumeLevel(),
+  now,
+  0.4
+);
+
+  musicStep = 0;
+  nextMusicTime = now + 0.08;
+
+  scheduleMusic();
+
+  musicTimer = setInterval(
+    scheduleMusic,
+    150
+  );
+  updateMusicButton();
+}
+
+// 關閉音樂
+function stopMusic() {
+
+  if (musicTimer !== null) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+  }
+
+  if (!musicCtx || !musicMaster) return;
+
+  const now = musicCtx.currentTime;
+
+  pauseNightAfterFade();
+
+  // 音樂柔和地淡出
+  musicMaster.gain.cancelScheduledValues(now);
+
+  musicMaster.gain.setTargetAtTime(
+    0.0001,
+    now,
+    0.15
+  );
+  // 使用者在生日演出中關閉音樂，也立即淡出生日歌
+if (birthdayMusicBus) {
+
+  birthdayMusicBus.gain.cancelScheduledValues(now);
+
+  birthdayMusicBus.gain.setTargetAtTime(
+    .0001,
+    now,
+    .12
+  );
+
+}
+}
+
+/* ===== 音樂與音效：獨立音量 ===== */
+
+const musicVolumePanel = $('#musicVolumePanel');
+const musicVolume = $('#musicVolume');
+const sfxVolume = $('#sfxVolume');
+
+const clampVolume = v =>
+  Math.max(0, Math.min(100, Math.round(v)));
+
+// 讀取上次的音量設定
+function readSavedVolume(key, fallback) {
+
+  try {
+    const saved = vbStore.getItem(key);
+
+    if (
+      saved !== null &&
+      Number.isFinite(Number(saved))
+    ) {
+      return clampVolume(Number(saved));
+    }
+  } catch (e) {}
+
+  return fallback;
+}
+
+// 預設音樂 35%，音效 55%
+musicVolume.value =
+  readSavedVolume('vb-music-volume', 35);
+
+sfxVolume.value =
+  readSavedVolume('vb-sfx-volume', 55);
+
+// 記住上次非零音量
+let lastMusicNonZero =
+  readSavedVolume('vb-music-last-volume', 35) || 35;
+
+if (Number(musicVolume.value) > 0) {
+  lastMusicNonZero = Number(musicVolume.value);
+}
+
+// 超過 50% 後，提供額外音量增益
+function boostVolume(value) {
+  const v = Number(value) / 100;
+
+  if (v <= 0.5) return v;
+
+  return 0.5 + (v - 0.5) * 2;
+}
+
+function getMusicVolumeLevel() {
+  return boostVolume(musicVolume.value);
+}
+
+function getSfxVolumeLevel() {
+  return boostVolume(sfxVolume.value);
+}
+function musicAudible() {
+  return musicOn && getMusicVolumeLevel() > 0;
+}
+
+// ===== 音符外觀與聲波 =====
+
+function musicPlaying() {
+  return musicAudible() && musicCtx?.state === 'running' &&
+    (musicTimer !== null || (bday.active && birthdayMusicBus !== null));
+}
+
+function updateMusicButton() {
+
+  const audible = Boolean(musicPlaying());
+  const v = Number(musicVolume.value) / 100;
+
+  musicButton.classList.toggle('off', !audible);
+
+  musicButton.dataset.waves =
+    !audible ? '0'
+    : v <= .33 ? '1'
+    : v <= .66 ? '2'
+    : '3';
+
+  musicButton.setAttribute(
+    'aria-pressed',
+    String(audible)
+  );
+
+  musicButton.setAttribute(
+    'aria-label',
+    audible ? '關閉背景音樂' : '開啟背景音樂'
+  );
+}
+
+// ===== 平滑調整音樂音量 =====
+
+function applyMusicVolume() {
+
+  if (!musicCtx || !musicMaster) return;
+
+  const now = musicCtx.currentTime;
+
+  // 一般背景音樂
+  musicMaster.gain.cancelScheduledValues(now);
+
+  musicMaster.gain.setTargetAtTime(
+
+    bday.active
+      ? .0001
+      : (
+          musicAudible()
+            ? getMusicVolumeLevel()
+            : .0001
+        ),
+
+    now,
+    .08
+
+  );
+
+
+  // 生日旋律沿用音樂音量設定
+  if (birthdayMusicBus) {
+
+    birthdayMusicBus.gain.cancelScheduledValues(now);
+
+    birthdayMusicBus.gain.setTargetAtTime(
+
+      musicAudible()
+        ? getMusicVolumeLevel() * .82
+        : .0001,
+
+      now,
+      .12
+
+    );
+
+  }
+
+}
+
+function ensureMusicContext() {
+  if (musicCtx) return;
+  musicCtx = new AudioContextClass();
+  musicCtx.addEventListener('statechange', updateMusicButton);
+  musicMaster = musicCtx.createGain();
+  musicMaster.gain.value = 0;
+  musicMaster.connect(musicCtx.destination);
+  dayBus = musicCtx.createGain();
+  nightBus = musicCtx.createGain();
+  nightBus.gain.value = 0;
+  dayBus.connect(musicMaster);
+  nightBus.connect(musicMaster);
+}
+
+// 手機瀏覽器需要在使用者按下時啟用音訊
+function prepareMusicAudio() {
+
+  if (!AudioContextClass) return;
+
+  ensureMusicContext();
+
+  if (musicCtx.state === 'suspended' || musicCtx.state === 'interrupted') {
+    musicCtx.resume().catch(() => {});
+  }
+}
+
+// ===== 設定音樂音量 =====
+
+function setMusicVolume(v) {
+
+  const value = clampVolume(v);
+
+  musicVolume.value = value;
+
+  try {
+    vbStore.setItem(
+      'vb-music-volume',
+      String(value)
+    );
+  } catch (e) {}
+
+  if (value > 0) {
+
+    lastMusicNonZero = value;
+
+    try {
+      vbStore.setItem(
+        'vb-music-last-volume',
+        String(value)
+      );
+    } catch (e) {}
+
+    if (!musicOn) {
+      musicOn = true;
+
+      try {
+        vbStore.setItem('vb-music', 'on');
+      } catch (e) {}
+    }
+
+    if (musicTimer && musicCtx.state === 'running') {
+      applyMusicVolume();
+    } else {
+      startMusic();
+    }
+
+  } else {
+
+    // 音量歸零，等同靜音
+    stopMusic();
+  }
+
+  updateMusicButton();
+}
+
+// ===== 設定音效音量 =====
+
+function setSfxVolume(v) {
+
+  const value = clampVolume(v);
+
+  sfxVolume.value = value;
+
+  try {
+    vbStore.setItem(
+      'vb-sfx-volume',
+      String(value)
+    );
+  } catch (e) {}
+
+  if (itemOutput) itemOutput.gain.value = getSfxVolumeLevel();
+}
+
+// ===== 音效音量預聽 =====
+
+// 短促、低沉的叮聲
+let lastPreviewTime = 0;
+
+function previewSfx() {
+
+  const nowStamp = performance.now();
+
+  if (
+    nowStamp - lastPreviewTime < 200 ||
+    getSfxVolumeLevel() === 0
+  ) return;
+
+  lastPreviewTime = nowStamp;
+
+  if (!AudioContextClass) return;
+
+  if (!impactAudioCtx) {
+    impactAudioCtx = new AudioContextClass();
+  }
+
+  const ctx = impactAudioCtx;
+
+  if (ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const tone = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = 'sine';
+
+  osc.frequency.setValueAtTime(420, now);
+
+  osc.frequency.exponentialRampToValueAtTime(
+    340,
+    now + .2
+  );
+
+  tone.type = 'lowpass';
+  tone.frequency.value = 650;
+
+  gain.gain.setValueAtTime(.0001, now);
+
+  gain.gain.exponentialRampToValueAtTime(
+    .055 * getSfxVolumeLevel(),
+    now + .012
+  );
+
+  gain.gain.exponentialRampToValueAtTime(
+    .0001,
+    now + .22
+  );
+
+  osc.connect(tone);
+  tone.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(now);
+  osc.stop(now + .23);
+
+  osc.onended = () => {
+    osc.disconnect();
+    tone.disconnect();
+    gain.disconnect();
+  };
+}
+
+// ===== 控制面板顯示與隱藏 =====
+
+let musicHoldTimer = null;
+let musicHideTimer = null;
+let musicPress = null;
+
+let suppressMusicClickUntil = 0;
+
+function showVolumePanel() {
+
+  clearTimeout(musicHideTimer);
+
+  musicVolumePanel.classList.add('open');
+
+  musicVolumePanel.setAttribute(
+    'aria-hidden',
+    'false'
+  );
+}
+
+function hideVolumePanel() {
+
+  musicVolumePanel.classList.remove('open');
+
+  musicVolumePanel.setAttribute(
+    'aria-hidden',
+    'true'
+  );
+}
+
+function scheduleVolumeHide() {
+
+  clearTimeout(musicHideTimer);
+
+  musicHideTimer = setTimeout(
+    hideVolumePanel,
+    2500
+  );
+}
+
+// ===== 按住音符 =====
+
+musicButton.addEventListener('pointerdown', e => {
+
+  if (e.button !== 0) return;
+
+  clearTimeout(musicHideTimer);
+
+  musicButton.classList.add('holding');
+
+  musicPress = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    initial: Number(musicVolume.value),
+    dragging: false,
+    long: false
+  };
+
+  musicButton.setPointerCapture(e.pointerId);
+
+  clearTimeout(musicHoldTimer);
+
+  // 靜止長按 0.5 秒，展開雙滑桿
+  musicHoldTimer = setTimeout(() => {
+
+    if (
+      !musicPress ||
+      musicPress.dragging
+    ) return;
+
+    musicPress.long = true;
+
+    showVolumePanel();
+
+  }, 500);
+});
+
+// ===== 上下拖曳音符 =====
+
+musicButton.addEventListener('pointermove', e => {
+
+  if (
+    !musicPress ||
+    musicPress.id !== e.pointerId
+  ) return;
+
+  const dx = e.clientX - musicPress.x;
+  const dy = e.clientY - musicPress.y;
+
+  if (
+    !musicPress.dragging &&
+    !musicPress.long &&
+    (
+      Math.abs(dy) > 6 ||
+      Math.abs(dx) > 12
+    )
+  ) {
+
+    musicPress.dragging = true;
+
+    clearTimeout(musicHoldTimer);
+  }
+
+  if (musicPress.dragging) {
+
+    // 往上拖：音量增加
+    // 往下拖：音量減少
+    setMusicVolume(
+      musicPress.initial - dy * .8
+    );
+  }
+});
+
+// ===== 放開音符 =====
+
+function finishMusicPress(e) {
+
+  if (
+    !musicPress ||
+    musicPress.id !== e.pointerId
+  ) return;
+
+  clearTimeout(musicHoldTimer);
+
+  musicButton.classList.remove('holding');
+
+  // 長按或拖曳，不觸發音樂開關
+  if (
+    musicPress.dragging ||
+    musicPress.long
+  ) {
+    suppressMusicClickUntil =
+      performance.now() + 400;
+  }
+
+  if (musicPress.long) {
+    scheduleVolumeHide();
+  }
+
+  if (musicButton.hasPointerCapture(e.pointerId)) {
+    musicButton.releasePointerCapture(e.pointerId);
+  }
+
+  musicPress = null;
+}
+
+musicButton.addEventListener(
+  'pointerup',
+  finishMusicPress
+);
+
+musicButton.addEventListener(
+  'pointercancel',
+  finishMusicPress
+);
+
+musicButton.addEventListener(
+  'contextmenu',
+  e => e.preventDefault()
+);
+
+// ===== 短按音符：開關音樂 =====
+
+musicButton.addEventListener('click', e => {
+
+  if (
+    performance.now() <
+    suppressMusicClickUntil
+  ) {
+    e.preventDefault();
+    return;
+  }
+
+  if (musicPlaying()) {
+
+    musicOn = false;
+    stopMusic();
+
+  } else {
+
+    // 如果音量是 0，恢復上次的非零音量
+    if (Number(musicVolume.value) === 0) {
+
+      musicVolume.value = lastMusicNonZero;
+
+      try {
+        vbStore.setItem(
+          'vb-music-volume',
+          musicVolume.value
+        );
+      } catch (e) {}
+    }
+
+    musicOn = true;
+    startMusic();
+  }
+
+  try {
+    vbStore.setItem(
+      'vb-music',
+      musicOn ? 'on' : 'off'
+    );
+  } catch (e) {}
+
+  updateMusicButton();
+});
+
+// ===== 雙滑桿操作 =====
+
+// 滑鼠進入面板時暫停自動收起
+musicVolumePanel.addEventListener(
+  'pointerenter',
+  () => clearTimeout(musicHideTimer)
+);
+
+musicVolumePanel.addEventListener(
+  'pointerleave',
+  scheduleVolumeHide
+);
+
+for (const slider of [musicVolume, sfxVolume]) {
+
+  slider.addEventListener('pointerdown', () => {
+
+    clearTimeout(musicHideTimer);
+
+    if (slider === musicVolume) {
+      prepareMusicAudio();
+    }
+
+    if (
+      slider === sfxVolume &&
+      AudioContextClass
+    ) {
+
+      if (!impactAudioCtx) {
+        impactAudioCtx = new AudioContextClass();
+      }
+
+      if (impactAudioCtx.state === 'suspended') {
+        impactAudioCtx.resume().catch(() => {});
+      }
+    }
+  });
+
+  slider.addEventListener(
+    'pointerup',
+    scheduleVolumeHide
+  );
+
+  slider.addEventListener(
+    'change',
+    scheduleVolumeHide
+  );
+
+  slider.addEventListener(
+    'focus',
+    showVolumePanel
+  );
+}
+
+// 音樂：即時調整
+musicVolume.addEventListener('input', () => {
+
+  setMusicVolume(
+    Number(musicVolume.value)
+  );
+});
+
+// 音效：即時調整並預聽
+sfxVolume.addEventListener('input', () => {
+
+  setSfxVolume(
+    Number(sfxVolume.value)
+  );
+
+  previewSfx();
+});
+
+// Safari 的觸控啟用可能要等到放手；切回分頁後也允許再次喚醒。
+function activateCourtMusic(event) {
+  if (musicButton.contains(event.target) || musicVolumePanel.contains(event.target)) return;
+  if (!musicAudible() || bday.active) return;
+  if (!musicTimer || musicCtx?.state !== 'running') startMusic();
+}
+document.addEventListener('visibilitychange', event => {
+  if (!document.hidden && musicCtx) activateCourtMusic(event);
+});
+document.addEventListener('click', activateCourtMusic, true);
+document.addEventListener('keydown', activateCourtMusic, true);
+document.addEventListener('pointerup', activateCourtMusic, true);
+
+// 初始化
+setSfxVolume(Number(sfxVolume.value));
+updateMusicButton();
+
+/* ===== 開發者控制台通訊 ===== */
+
+if (VB_IS_DEV) {
+
+  window.addEventListener('message', event => {
+
+    if (event.source !== window.parent) return;
+    if (event.origin !== location.origin) return;
+
+    const msg = event.data;
+
+    if (!msg || msg.type !== 'VB_DEV_COMMAND') return;
+
+    if (msg.action === 'ping') {
+      window.parent.postMessage({
+        type: 'VB_DEV_READY'
+      }, location.origin);
+    }
+
+    if (msg.action === 'time') {
+      const hour = Number(msg.hour);
+
+      if (Number.isFinite(hour) && hour >= 0 && hour < 24) {
+        Tm = hour < 4.5 ? hour + 24 : hour;
+        tgt = null;
+        phaseElapsed = 0;
+      }
+    }
+
+    if (msg.action === 'resetCamera') {
+      ct.th = -0.55;
+      ct.ph = 1.0;
+      ct.d = 27;
+      ct.tilt = 0;
+    }
+    
+   // 開發者：立即觸發生日彩蛋
+   if (msg.action === 'birthday') {
+     startBirthday();
+   }
+  
+    // 預覽造訪天數
+    if (msg.action === 'visitDay') {
+      const day = Number(msg.day);
+
+      if (Number.isInteger(day) && day >= 1 && day <= 365) {
+        VB_DEV_STATE.visitDay = day;
+      }
+    }
+
+  });
+
+  window.parent.postMessage({
+    type: 'VB_DEV_READY'
+  }, location.origin);
+
+}
+setTimeout(()=>$('#tip').style.opacity=0,14000);
+</script>
+
+<!-- 第四階段：場邊物件 -->
+<script src="./cat-model.js"></script>
+<script src="./world-items.js"></script>
+<script src="./boat-cabin.js"></script>
+<script src="./drift-bottles.js"></script>
+<script src="./seabird.js"></script>
+<script src="./roam-controls.js"></script>
+<script src="./island-season.js"></script>
+<script src="./weather-system.js"></script>
+</body>
+</html>
