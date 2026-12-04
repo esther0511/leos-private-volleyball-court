@@ -223,7 +223,8 @@ function collectDriftBottle({
     #vbBoatCabin .vb-row strong {display:block;margin-bottom:3px;font-size:13px;}
     #vbBoatCabin .vb-row p {font-size:12px;margin:0 0 8px;opacity:.87;}
     #vbBoatCabin .vb-tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0 12px;}
-    #vbBoatCabin .vb-tabs button {padding:8px 3px;font-size:12px;}
+    #vbBoatCabin .vb-tabs button {display:flex;align-items:center;justify-content:center;gap:3px;padding:8px 1px;font-size:12px;white-space:nowrap;}
+    #vbBoatCabin .vb-tabs img {width:clamp(12px,3vw,18px);height:auto;aspect-ratio:1;pointer-events:none;}
     #vbBoatCabin .vb-tabs button[aria-selected="true"] {background:rgba(224,161,118,.36);border-color:rgba(255,232,196,.9);}
     #vbBoatCabin .vb-tools {display:flex;flex-wrap:wrap;gap:7px;margin:8px 0;}
     #vbBoatCabin .vb-tools button {flex:1;min-width:75px;}
@@ -524,11 +525,25 @@ document.head.append(boatHudStyle);
       if (!access.isSailing()) r.append(el('p','vb-hint','上船後即可投回大海。'));
     }
   }
+  // Match the deck envelope, blue journal, loose journal page and corked glass bottle.
+  const bagIconShapes = {
+    letters: '<path fill="#f9f0d9" stroke="#685e55" d="M2 5.5h20v14H2z"/><path fill="none" stroke="#ad977e" d="m3 7 9 6 9-6"/><path fill="#c99088" d="M10 10h4v3h-4z"/>',
+    journal: '<path fill="#263653" d="M4 4 17 2l4 2v16L7 23l-3-2z"/><path fill="#f0e5d2" d="m7 19 13-2v2L7 22z"/><path fill="#355c97" stroke="#94aecb" stroke-width=".7" d="m4 4 13-2 3 2v13L7 20l-3-2z"/><path fill="#263653" d="m4 4 3 1v15l-3-2z"/>',
+    sheets: '<path fill="#f9f1df" stroke="#9a8970" d="M5 2h11l4 4v15L5 22z"/><path fill="#d5c5a8" d="M16 2v5l4-1z"/>',
+    bottles: '<g transform="rotate(38 12 12)"><path fill="#c9eef2" fill-opacity=".65" stroke="#c9eef2" d="M10 4h4v4l2.5 2v10q-4.5 2-9 0V10L10 8z"/><path fill="#ffefcf" d="M10 11h3v8h-3z"/><path fill="#cba47b" stroke="#856647" stroke-width=".7" d="M9.7 1.5h4.6v3.2H9.7z"/></g>'
+  };
   function renderBag() {
     hint('這些物品可以帶離小帆船，隨時回來查看。');
     const tabs=el('div','vb-tabs');tabs.setAttribute('role','tablist');
     for (const [id,name] of [['letters','信件'],['journal','日誌'],['sheets','紙張'],['bottles','瓶子']]) {
       const b=button(name,()=>{tab=id;render();});b.setAttribute('role','tab');b.setAttribute('aria-selected',String(tab===id));
+      const icon = document.createElement('img');
+      icon.alt = '';
+      icon.draggable = false;
+      icon.src = 'data:image/svg+xml,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' + bagIconShapes[id] + '</svg>'
+      );
+      b.prepend(icon);
       tabs.append(b);
     }
     content.append(tabs);

@@ -154,6 +154,20 @@ def check_page(browser, base, dev):
                 const saved = JSON.parse(vbStore.getItem('vb-boat-cabin-v1'));
                 if (!saved.deckPicked.letter || saved.deckPicked.log) throw Error('Incorrect saved deck');
             }""")
+            if not dev:
+                page.set_viewport_size({"width": 320, "height": 640})
+                tabs = "#vbBoatCabin .vb-tabs"
+                frame.wait_for_function("""sel => {
+                    const buttons = [...document.querySelectorAll(sel + ' button')];
+                    return buttons.length === 4 && buttons.every(b => {
+                        const img = b.firstElementChild;
+                        return img?.naturalWidth > 0 && img.alt === '' &&
+                            b.scrollWidth <= b.clientWidth + 1;
+                    });
+                }""", arg=tabs)
+                frame.get_by_role("tab", name="瓶子").click()
+                if frame.get_by_role("tab", name="瓶子").get_attribute("aria-selected") != "true":
+                    raise RuntimeError("Bottle tab did not open at mobile width")
         finally:
             if errors:
                 raise RuntimeError(f"{name}: " + "\n".join(errors))
