@@ -122,6 +122,34 @@ def check_page(browser, base, dev):
                 page.click("#testWeatherClear")
                 page.select_option("#visitDay", "7")
                 page.wait_for_function("() => document.querySelector('#machineTools').open")
+            # Exercise the bag button with a fresh inventory and a previously collected one.
+            if dev:
+                frame.evaluate("""vbStore.setItem('vb-boat-cabin-v1', JSON.stringify({
+                    bag:true, letter:true, log:true, deckUnpacked:true, notes:['航海紀錄']
+                }))""")
+                frame.evaluate("location.reload()")
+                frame.wait_for_function("window.VBBoatCabin?.getState().entries[0]?.text === '航海紀錄'")
+            frame.evaluate("""() => {
+                VBBoatAccess.isSailing = () => true;
+                VBBoatCabin.takeItem('bag');
+                const paper = VBBoatAccess.getObject().art.getObjectByName('deck-letter');
+                const journal = VBBoatAccess.getObject().art.getObjectByName('deck-log');
+                const click = () => document.querySelector('#vbBagButton').click();
+                click();
+                const start = paper.position.clone();
+                vbDriftStep(.4);
+                if (!paper.visible || !journal.visible || paper.position.equals(start) ||
+                    !document.querySelector('#vbBoatCabin').hidden) throw Error('Hidden unpack animation');
+                click();
+                vbDriftStep(1.5);
+                const state = VBBoatCabin.getState();
+                if (!state.unpackAnimationSeen || paper.visible === state.letter ||
+                    journal.visible === state.log || document.querySelector('#vbBoatCabin').hidden)
+                    throw Error('Incorrect deck after unpacking');
+                VBBoatCabin.hide();
+                click();
+                if (document.querySelector('#vbBoatCabin').hidden) throw Error('Unexpected replay');
+            }""")
         finally:
             if errors:
                 raise RuntimeError(f"{name}: " + "\n".join(errors))

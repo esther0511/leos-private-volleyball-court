@@ -781,21 +781,31 @@ const wet = [
     {model:envelope, key:'letter', delay:0, tilt:-.18},
     {model:journal, key:'log', delay:.18, tilt:.14}
   ];
-  for (const paper of deckPapers) paper.rest = paper.model.position.clone();
+  for (const paper of deckPapers) {
+    paper.model.name = "deck-" + paper.key;
+    paper.rest = paper.model.position.clone();
+  }
   const bagMouth = bag.position.clone();
   bagMouth.y += .52;
   let unpackTime = null;
 
-  function syncDeckPapers(animate = false) {
+  let finishUnpacking;
+  function syncDeckPapers() {
+    if (unpackTime !== null) return;
     const state = cabin.getState();
     for (const {model, key, rest} of deckPapers) {
       model.visible = state.deckUnpacked && !state[key];
-      if (unpackTime === null) model.position.copy(rest);
+      model.position.copy(rest);
+      model.rotation.z = 0;
+      model.scale.setScalar(1);
     }
-    if (animate) {
-      unpackTime = 0;
-      stepUnpacking(0);
-    }
+  }
+
+  function unpackDeckPapers(onFinish) {
+    finishUnpacking = onFinish;
+    unpackTime = 0;
+    for (const {model} of deckPapers) model.visible = true;
+    stepUnpacking(0);
   }
 
   function stepUnpacking(dt) {
@@ -809,7 +819,13 @@ const wet = [
       model.rotation.z = tilt * arc;
       model.scale.setScalar(.18 + .82 * t);
     }
-    if (unpackTime >= 1) unpackTime = null;
+    if (unpackTime >= 1.65 || !access.isSailing()) {
+      unpackTime = null;
+      const done = finishUnpacking;
+      finishUnpacking = null;
+      done(access.isSailing());
+      syncDeckPapers();
+    }
   }
   syncDeckPapers();
 
@@ -1956,6 +1972,7 @@ const wet = [
 
   window.VBDriftBottles = {
     releaseBottle,
+    unpackDeckPapers,
     syncDeckPapers,
 
     visibleBottleCount: () =>

@@ -57,6 +57,7 @@ From 啟航前的 L`;
     letter: saved.letter === true,
     bag: saved.bag === true,
     deckUnpacked: saved.deckUnpacked ?? (saved.bag === true || saved.letter === true || saved.log === true),
+    unpackAnimationSeen: saved.unpackAnimationSeen === true,
     log: saved.log === true,
     letterOpened: saved.letterOpened === true,
     entries,
@@ -624,21 +625,33 @@ document.head.append(boatHudStyle);
     placeBesideBoat();
   };
   function close() {panel.hidden=true;}
-  function open(which='bag', sound='bag-zipper') {
+  let unpacking = false;
+  function open(which='bag', sound='bag-zipper', requestedTab='letters') {
     if(which==='boat' && !access.isSailing())return;
     if(which==='bag' && !state.bag)return;
-    if(which==='bag' && !state.deckUnpacked) {
-      if (!persistState({...state, deckUnpacked:true})) {
-        popText('背包未能儲存，請再試一次。');
-        return;
-      }
-      state.deckUnpacked = true;
-      window.VBDriftBottles?.syncDeckPapers?.(true);
-    }
+    if (unpacking) return;
     if(which==='bag') playItemSound(sound);
-    view=which;tab='letters';
-    if(access.isSailing())access.pauseControls?.();
-    render();panel.hidden=false;placeBesideBoat();
+    const showPanel = () => {
+      view=which;tab=requestedTab;
+      if(access.isSailing())access.pauseControls?.();
+      render();panel.hidden=false;placeBesideBoat();
+    };
+    if (which === 'bag' && access.isSailing() && !state.unpackAnimationSeen &&
+        window.VBDriftBottles?.unpackDeckPapers) {
+      close();
+      access.pauseControls?.();
+      unpacking = true;
+      window.VBDriftBottles.unpackDeckPapers(completed => {
+        unpacking = false;
+        if (!completed) return;
+        const next = {...state, deckUnpacked:true, unpackAnimationSeen:true};
+        if (persistState(next)) Object.assign(state,next);
+        else popText('背包未能儲存，請再試一次。');
+        showPanel();
+      });
+      return;
+    }
+    showPanel();
   }
   cabinButton.addEventListener('click',()=>{
     if(!access.isSailing())return;
@@ -700,16 +713,8 @@ document.head.append(boatHudStyle);
   openBackpackTab: (name = 'letters') => {
     if (!state.bag) return false;
 
-    open('bag', name === 'journal' ? 'paper-turn' : 'bag-zipper');
-
-    tab = [
-      'letters',
-      'journal',
-      'sheets',
-      'bottles'
-    ].includes(name) ? name : 'letters';
-
-    render();
+    const section = ['letters','journal','sheets','bottles'].includes(name) ? name : 'letters';
+    open('bag', section === 'journal' ? 'paper-turn' : 'bag-zipper', section);
     return true;
   },
 
