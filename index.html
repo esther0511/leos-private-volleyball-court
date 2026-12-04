@@ -391,7 +391,7 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   id="musicToggle"
   type="button"
   data-waves="2"
-  aria-label="關閉背景音樂"
+  aria-label="關閉遊戲聲音"
   aria-pressed="true"
 >
   <svg
@@ -2094,6 +2094,7 @@ function fwStep(dt) {
 
 // 煙火音效：把檔案放在 assets/sounds/firework.mp3，沒放就是靜音
 let fwSoundBase = null;
+const fireworkSounds = new Set();
 function playFirework() {
   const v = typeof getSfxVolumeLevel === 'function' ? getSfxVolumeLevel() : .5;
   if (v <= 0) return;
@@ -2102,8 +2103,13 @@ function playFirework() {
     fwSoundBase.preload = 'auto';
   }
   const a = fwSoundBase.cloneNode();
-  a.volume = Math.min(1, .35 * v);
-  setTimeout(() => a.play().catch(() => {}), 350 + Math.random() * 200);  // 光先到，聲音晚一點
+  fireworkSounds.add(a);
+  setTimeout(() => {
+    if (!fireworkSounds.has(a)) return;
+    a.volume = Math.min(1, .35 * getSfxVolumeLevel());
+    a.addEventListener('ended', () => fireworkSounds.delete(a), { once: true });
+    a.play().catch(() => fireworkSounds.delete(a));
+  }, 350 + Math.random() * 200);
 }
 
 function fwBurst(x, y, z, type, color) {
@@ -4144,6 +4150,14 @@ const itemSoundLevels = {
 const itemBuffers = new Map();
 const playingItems = new Map();
 let itemOutput;
+function sfxOutput(ctx) {
+  if (!itemOutput) {
+    itemOutput = ctx.createGain();
+    itemOutput.gain.value = getSfxVolumeLevel();
+    itemOutput.connect(ctx.destination);
+  }
+  return itemOutput;
+}
 
 function loadItemSound(name) {
   if (!itemBuffers.has(name)) {
@@ -4162,12 +4176,8 @@ function loadItemSound(name) {
 function prepareItemAudio() {
   if (!AudioContextClass || !getSfxVolumeLevel()) return;
   if (!impactAudioCtx) impactAudioCtx = new AudioContextClass();
-  if (!itemOutput) {
-    itemOutput = impactAudioCtx.createGain();
-    itemOutput.gain.value = getSfxVolumeLevel();
-    itemOutput.connect(impactAudioCtx.destination);
-    Object.keys(itemSoundLevels).forEach(loadItemSound);
-  }
+  sfxOutput(impactAudioCtx);
+  if (!itemBuffers.size) Object.keys(itemSoundLevels).forEach(loadItemSound);
   if (impactAudioCtx.state !== 'running') return impactAudioCtx.resume().catch(() => {});
 }
 for (const event of ['pointerup', 'keydown', 'click']) {
@@ -4260,7 +4270,7 @@ function playSoftImpact(power = 0.5, crisp = false) {
   );
 
   const volume =
-    (0.07 + strength * 0.12) * getSfxVolumeLevel();
+    (0.07 + strength * 0.12);
 
   gain.gain.setValueAtTime(0.0001, now);
 
@@ -4276,7 +4286,7 @@ function playSoftImpact(power = 0.5, crisp = false) {
 
   source.connect(filter);
   filter.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(sfxOutput(ctx));
 
   source.start(now);
   source.stop(now + duration);
@@ -4878,14 +4888,6 @@ musicVolume.value =
 sfxVolume.value =
   readSavedVolume('vb-sfx-volume', 55);
 
-// 記住上次非零音量
-let lastMusicNonZero =
-  readSavedVolume('vb-music-last-volume', 35) || 35;
-
-if (Number(musicVolume.value) > 0) {
-  lastMusicNonZero = Number(musicVolume.value);
-}
-
 // 超過 50% 後，提供額外音量增益
 function boostVolume(value) {
   const v = Number(value) / 100;
@@ -4900,7 +4902,7 @@ function getMusicVolumeLevel() {
 }
 
 function getSfxVolumeLevel() {
-  return boostVolume(sfxVolume.value);
+  return musicOn ? boostVolume(sfxVolume.value) : 0;
 }
 function musicAudible() {
   return musicOn && getMusicVolumeLevel() > 0;
@@ -4915,7 +4917,7 @@ function musicPlaying() {
 
 function updateMusicButton() {
 
-  const audible = Boolean(musicPlaying());
+  const audible = musicOn;
   const v = Number(musicVolume.value) / 100;
 
   musicButton.classList.toggle('off', !audible);
@@ -4933,7 +4935,7 @@ function updateMusicButton() {
 
   musicButton.setAttribute(
     'aria-label',
-    audible ? '關閉背景音樂' : '開啟背景音樂'
+    audible ? '關閉遊戲聲音' : '開啟遊戲聲音'
   );
 }
 
@@ -5027,23 +5029,6 @@ function setMusicVolume(v) {
 
   if (value > 0) {
 
-    lastMusicNonZero = value;
-
-    try {
-      vbStore.setItem(
-        'vb-music-last-volume',
-        String(value)
-      );
-    } catch (e) {}
-
-    if (!musicOn) {
-      musicOn = true;
-
-      try {
-        vbStore.setItem('vb-music', 'on');
-      } catch (e) {}
-    }
-
     if (musicTimer && musicCtx.state === 'running') {
       applyMusicVolume();
     } else {
@@ -5126,7 +5111,7 @@ function previewSfx() {
   gain.gain.setValueAtTime(.0001, now);
 
   gain.gain.exponentialRampToValueAtTime(
-    .055 * getSfxVolumeLevel(),
+    .055,
     now + .012
   );
 
@@ -5137,7 +5122,7 @@ function previewSfx() {
 
   osc.connect(tone);
   tone.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(sfxOutput(ctx));
 
   osc.start(now);
   osc.stop(now + .23);
@@ -5323,28 +5308,17 @@ musicButton.addEventListener('click', e => {
     return;
   }
 
-  if (musicPlaying()) {
-
-    musicOn = false;
-    stopMusic();
-
-  } else {
-
-    // 如果音量是 0，恢復上次的非零音量
-    if (Number(musicVolume.value) === 0) {
-
-      musicVolume.value = lastMusicNonZero;
-
-      try {
-        vbStore.setItem(
-          'vb-music-volume',
-          musicVolume.value
-        );
-      } catch (e) {}
-    }
-
-    musicOn = true;
+  musicOn = !musicOn;
+  if (itemOutput) itemOutput.gain.value = getSfxVolumeLevel();
+  if (musicOn) {
+    prepareItemAudio();
     startMusic();
+  } else {
+    stopMusic();
+    birthdayChime.pause();
+    for (const sound of fireworkSounds) sound.pause();
+    fireworkSounds.clear();
+    for (const source of playingItems.values()) source.stop();
   }
 
   try {
