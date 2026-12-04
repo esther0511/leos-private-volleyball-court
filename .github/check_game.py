@@ -184,8 +184,12 @@ def check_page(browser, base, dev):
                 if (tabs() !== '瓶子') throw Error('Backpack must only show bottles');
                 for (let i=0; i<2; i++) {
                     if (!VBBoatCabin.takeItem('letter') || !VBBoatCabin.openBoatLetter()) throw Error('Letter inaccessible');
-                    document.querySelector('#vbBoatCabin [data-content] button').click();
-                    if (tabs() !== '信件') throw Error('Incorrect letter panel');
+                    const panel = document.querySelector('#vbBoatCabin');
+                    if (!panel.querySelector('.vb-paper')?.textContent.includes('給返航後的我') ||
+                        panel.querySelectorAll('button').length !== 1 || tabs())
+                        throw Error('Envelope should show only the original letter and close button');
+                    panel.querySelector('[data-close]').click();
+                    if (!panel.hidden || !paper.visible) throw Error('Closing the letter removed the envelope');
                     VBBoatCabin.takeItem('log');
                     VBBoatCabin.openJournal();
                     if (tabs() !== '日誌,紙張') throw Error('Incorrect journal panel');

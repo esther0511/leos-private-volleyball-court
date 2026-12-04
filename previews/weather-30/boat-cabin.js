@@ -342,31 +342,9 @@ document.head.append(boatHudStyle);
     Object.assign(state, next);
     return true;
   }
-  function renderLetters() {
-    if(state.letter){
-      const r=row('船上找到的信',state.letterOpened?'已拆封，可再次閱讀。':'目前還是封好的。');
-      tools(r).append(button(state.letterOpened?'閱讀':'拆開信封',()=>{
-        playItemSound('paper-turn');state.letterOpened=true;persist();view='letter';render();
-      }));
-    }
-    if(state.letters.length){
-      for(const letter of state.letters){
-        const r=row(letter.sender || '一封漂來的信','已收藏');
-        tools(r).append(button('閱讀',()=>{playItemSound('paper-turn');view='found-letter';panel.dataset.letterId=letter.id;render();}));
-      }
-    }
-    if(!state.letter && !state.letters.length)hint('目前還沒有收藏的信件。');
-  }
   function renderFirstLetter() {
     const r=row('船上找到的信','');
     r.append(el('div','vb-paper',FIRST_LETTER_TEXT));
-    tools(r).append(button('返回信件',()=>{view='letters';tab='letters';render();}));
-  }
-  function renderFoundLetter() {
-    const letter=state.letters.find(l=>l.id===panel.dataset.letterId);
-    const r=row(letter?.sender || '一封信','');
-    r.append(el('div','vb-paper',letter?.text || ''));
-    tools(r).append(button('返回信件',()=>{view='letters';tab='letters';render();}));
   }
   function renderJournal() {
     if(!state.log){hint('航海日誌還留在船上。');return;}
@@ -462,7 +440,6 @@ document.head.append(boatHudStyle);
   }
   // Match the deck envelope, blue journal, loose journal page and corked glass bottle.
   const bagIconShapes = {
-    letters: '<path fill="#f9f0d9" stroke="#685e55" d="M2 5.5h20v14H2z"/><path fill="none" stroke="#ad977e" d="m3 7 9 6 9-6"/><path fill="#c99088" d="M10 10h4v3h-4z"/>',
     journal: '<path fill="#263653" d="M4 4 17 2l4 2v16L7 23l-3-2z"/><path fill="#f0e5d2" d="m7 19 13-2v2L7 22z"/><path fill="#355c97" stroke="#94aecb" stroke-width=".7" d="m4 4 13-2 3 2v13L7 20l-3-2z"/><path fill="#263653" d="m4 4 3 1v15l-3-2z"/>',
     sheets: '<path fill="#f9f1df" stroke="#9a8970" d="M5 2h11l4 4v15L5 22z"/><path fill="#d5c5a8" d="M16 2v5l4-1z"/>',
     bottles: '<g transform="rotate(38 12 12)"><path fill="#c9eef2" fill-opacity=".65" stroke="#c9eef2" d="M10 4h4v4l2.5 2v10q-4.5 2-9 0V10L10 8z"/><path fill="#ffefcf" d="M10 11h3v8h-3z"/><path fill="#cba47b" stroke="#856647" stroke-width=".7" d="M9.7 1.5h4.6v3.2H9.7z"/></g>'
@@ -470,7 +447,7 @@ document.head.append(boatHudStyle);
   function renderSections() {
     const tabs=el('div','vb-tabs');tabs.setAttribute('role','tablist');
     const sections = view === 'journal' ? [['journal','日誌'],['sheets','紙張']] :
-      view === 'letters' ? [['letters','信件']] : [['bottles','瓶子']];
+      [['bottles','瓶子']];
     tabs.style.gridTemplateColumns = 'repeat(' + sections.length + ',minmax(0,1fr))';
     for (const [id,name] of sections) {
       const b=button(name,()=>{tab=id;render();});b.setAttribute('role','tab');b.setAttribute('aria-selected',String(tab===id));
@@ -484,17 +461,15 @@ document.head.append(boatHudStyle);
       tabs.append(b);
     }
     content.append(tabs);
-    if(tab==='letters')renderLetters();
-    else if(tab==='journal')renderJournal();
+    if(tab==='journal')renderJournal();
     else if(tab==='sheets')renderSheets();
     else renderBottles();
   }
   function render() {
     content.replaceChildren();
     title.textContent=view==='journal'?'航海日誌':view==='bag'?'防水背包':'信件';
-    if(['bag','letters','journal'].includes(view))renderSections();
-    else if(view==='letter')renderFirstLetter();
-    else renderFoundLetter();
+    if(view==='letter')renderFirstLetter();
+    else renderSections();
   }
   // Keep the hull, sail and mast bounds in boat coordinates, before wave animation.
   const shipCorners = [];
