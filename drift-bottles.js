@@ -790,6 +790,22 @@ const wet = [
   bagMouth.y += .52;
   let unpackTime = null;
 
+  for (const [id, model] of [['bag',bag],['letter',envelope],['journal',journal]]) {
+    window.courtCounts?.watch(id, () => access.isSailing() && !cabin.isOpen() && unpackTime === null && model);
+  }
+  window.courtCounts?.watch('reef', () => access.isSailing() && rockGroup.children.find(r => window.courtCounts.visible(r)));
+  // Use a point on the water in front of the camera, not the origin of the ocean mesh.
+  const seaRay = new T3.Raycaster(), seaCenter = new T3.Vector2(0,-.35);
+  window.courtCounts?.watch('sea', () => {
+    if (!access.isSailing() || !ocean.visible || cabin.isOpen()) return null;
+    seaRay.setFromCamera(seaCenter,cam);
+    const nearest = seaRay.intersectObjects([boat.root,ocean,rockGroup],true)
+      .find(h=>h.object.visible && h.object.material?.visible !== false);
+    if (nearest?.object === ocean && window.courtCounts.visible(ocean,ocean.worldToLocal(nearest.point))) {
+      window.courtCounts.mark('sea',1);
+    }
+    return null;
+  });
   let finishUnpacking;
   function syncDeckPapers() {
     if (unpackTime !== null) return;
@@ -1550,7 +1566,7 @@ const wet = [
         x: e.clientX,
         y: e.clientY,
         lastX: e.clientX, lastY: e.clientY, dragged: false,
-        selection, panelWasOpen
+        startedAt: performance.now(), selection, panelWasOpen
       };
 
       // 防止原本點擊到船身而離船
@@ -1600,6 +1616,11 @@ const wet = [
         up === t.selection
       ) {
         up.userData.act();
+      } else if (window.courtCounts && !up && !t.selection && performance.now()-t.startedAt < 500) {
+        const scenery = raycast.intersectObjects([boat.root, ocean, rockGroup], true)
+          .find(h => h.object.material?.visible !== false && h.object.visible);
+        if (scenery?.object === ocean && ocean.visible) window.courtCounts.touch('sea');
+        if (scenery?.object.parent === rockGroup && rockGroup.visible) window.courtCounts.touch('reef');
       }
 
     },

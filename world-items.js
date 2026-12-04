@@ -190,6 +190,7 @@
           }
           return;
         }
+        if (!['chair','machine','sailboat'].includes(id)) window.courtCounts?.touch(id);
         markTouched(id);
         if (typeof interact === 'function') interact(...args);
       }
@@ -199,6 +200,7 @@
 
     root.userData.act = () => o.interact(o);
 
+    window.courtCounts?.watch(id, () => active(o) && !o.arrival && !organizing && !reveal && cameraMode === 'orbit' && o.root);
     build(o);
     root.visible = false;
 
@@ -441,6 +443,7 @@ volley(o.art, 0, 1.31, -.2, .27);
     if (organizing) toggleOrganizer();
 
     if (cameraMode === 'chair') {
+      window.courtCounts?.touch('chair');
       chairLook.yaw = -byId.get('chair').rot;
       popText('裁判視角：雙擊空白處返回');
     }
@@ -1098,6 +1101,7 @@ function stopMachineGame(
 
 // ===== 開始單球或五球練習 =====
 
+let completedPractice = false;
 function startMachineGame(count) {
 
   const o = byId.get('machine');
@@ -1128,6 +1132,8 @@ function startMachineGame(count) {
     window.worldExitSpecialView?.();
   }
 
+  window.courtCounts?.touch('machine');
+  if (completedPractice) window.courtCounts?.mark('machine',16);
   machineGame.running = true;
   machineGame.inFlight = false;
   machineGame.stage = 'waiting';
@@ -1510,6 +1516,8 @@ function machineGameStep(dt) {
     machineCueEl.textContent = '練習結束';
     machineCueTime = 1.05;
 
+    window.courtCounts?.mark('machine',8);
+    completedPractice = true;
     stopMachineGame('練習結束');
 
   } else {
@@ -2239,6 +2247,7 @@ window.worldBirthdayCatReaction = () => {
   }, () => {
     if (cameraMode === 'boat') return leaveBoat();
     cameraMode = 'boat';
+    window.courtCounts?.touch('sailboat');
 
     updateBoatControls();
 
@@ -2884,6 +2893,7 @@ function resetSelectedPosition() {
       bottle.cork.position.set(bottle.bx, 1.45, bottle.bz);
       bottle.cork.rotation.z = 0;
     }
+    window.courtCounts?.mark('cart', 8);
     selected.stored = true;
     selected.arrival = null;
     saveLayout(selected);
