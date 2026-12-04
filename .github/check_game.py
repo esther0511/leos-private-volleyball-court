@@ -109,7 +109,7 @@ def check_page(browser, base, dev):
             if dev:
                 page.wait_for_function("""() => ['sceneState', 'itemsState', 'roamState']
                     .every(id => document.getElementById(id).textContent === '已載入')""")
-                for kind in ["cloud", "mist", "snow", "heavy", "blizzard", "aurora",
+                for kind in ["light", "medium", "storm", "rainbow", "cloud", "mist", "snow", "heavy", "blizzard", "aurora",
                              "meteor", "christmas", "auto"]:
                     page.select_option("#seasonChoice", kind)
                     page.click("#seasonApply")
@@ -229,19 +229,19 @@ def check_daylight_controls(browser, base):
         frame.wait_for_function("!!window.islandSeason")
         colors = []
         for hour in ("5.5", "9.5", "12.5", "16.5", "18.8", "23"):
-            button = page.locator(f'[data-hour="{hour}"]')
-            button.click()
+            page.select_option("#timeChoice", hour)
+            page.click("#timeApply")
             frame.wait_for_function("h => Math.abs(Tm % 24 - h) < .1", arg=float(hour))
             before = frame.evaluate("R.info.render.frame")
             frame.wait_for_function("n => R.info.render.frame > n", arg=before)
             colors.append(frame.evaluate("sc.background.getHex()"))
-            assert button.get_attribute("aria-pressed") == "true"
         assert colors[2] != colors[5], "No visible change from noon to night"
         frame.wait_for_function("nightSource && nightMix === 1 && dayBus.gain.value === 0")
         stopped_at = frame.evaluate("musicStep")
         frame.wait_for_timeout(1000)
         assert frame.evaluate("musicStep") == stopped_at
-        page.locator('[data-hour="9.5"]').click()
+        page.select_option("#timeChoice", "9.5")
+        page.click("#timeApply")
         frame.wait_for_function("!nightSource && nightBus.gain.value === 0 && dayBus.gain.value === 1")
         assert frame.evaluate("musicStep") > stopped_at
         assert not errors, errors

@@ -60,14 +60,16 @@
 
       <section>
         <div class="section-label"><h2>日夜預覽</h2></div>
-        <div class="button-grid" id="timeButtons">
-          <button type="button" aria-pressed="false" data-hour="5.5">黎明</button>
-          <button type="button" aria-pressed="false" data-hour="9.5">上午</button>
-          <button type="button" aria-pressed="false" data-hour="12.5">正午</button>
-          <button type="button" aria-pressed="false" data-hour="16.5">黃昏</button>
-          <button type="button" aria-pressed="false" data-hour="18.8">入夜</button>
-          <button type="button" aria-pressed="false" data-hour="23">深夜</button>
-        </div>
+        <label for="timeChoice">時段</label>
+        <select id="timeChoice">
+          <option value="5.5">黎明</option>
+          <option value="9.5">上午</option>
+          <option value="12.5">正午</option>
+          <option value="16.5">黃昏</option>
+          <option value="18.8">入夜</option>
+          <option value="23">深夜</option>
+        </select>
+        <button id="timeApply" type="button">預覽時段</button>
         <p class="note">只切換預覽時段；球場時間仍會自然流動。</p>
         <button
          id="testSagArrow"
@@ -109,31 +111,16 @@
       </section>
         
 <section>
-  <div class="section-label">
-    <h2>天氣與彩虹</h2>
-
-  </div>
-
-  <div class="button-grid">
-    <button id="testRainLight" type="button">
-      測試：小雨
-    </button>
-
-    <button id="testRainMedium" type="button">
-      測試：中雨
-    </button>
-
-    <button id="testRainStorm" type="button">
-      測試：雷雨
-    </button>
-
-    <button id="testRainbow" type="button">
-      測試：雨後彩虹
-    </button>
-  </div>
-
-  <label for="seasonChoice">天氣與天象預覽</label>
+  <div class="section-label"><h2>天氣與天象預覽</h2></div>
+  <label for="seasonChoice">效果</label>
   <select id="seasonChoice">
+    <optgroup label="降雨與彩虹">
+      <option value="light">小雨</option>
+      <option value="medium">中雨</option>
+      <option value="storm">雷雨</option>
+      <option value="rainbow">雨後彩虹</option>
+    </optgroup>
+    <optgroup label="天空與降雪">
     <option value="cloud">陰天</option>
     <option value="snow">小雪</option>
     <option value="heavy">大雪</option>
@@ -142,9 +129,10 @@
     <option value="meteor">夜空流星</option>
     <option value="aurora">雪夜極光</option>
     <option value="christmas">聖誕雪景</option>
+    </optgroup>
     <option value="auto">恢復自然天氣</option>
   </select>
-  <button id="seasonApply" type="button">預覽選取效果</button>
+  <button id="seasonApply" type="button">預覽效果</button>
   <button
     id="testWeatherClear"
     type="button"
@@ -204,7 +192,7 @@
   const roamState = document.querySelector('#roamState');
   const testSpikeUnlock = document.querySelector('#testSpikeUnlock');
   const testMachine = document.querySelector('#testMachine');
-  const timeButtons = [...document.querySelectorAll('[data-hour]')];
+  const timeChoice = document.querySelector('#timeChoice');
   let firstDaySynced = false;
   let previewLoaded = false;
 
@@ -248,18 +236,9 @@
     !isFn(g, 'worldTestMachineStrike');
 
 }
-for (const id of [
-  'testRainLight',
-  'testRainMedium',
-  'testRainStorm',
-  'testRainbow',
-  'testWeatherClear'
-]) {
-
-  document.querySelector('#' + id).disabled =
-    !isFn(g, 'worldTestWeather');
-
-}
+    document.querySelector('#seasonApply').disabled = !isFn(g, 'worldTestWeather');
+    document.querySelector('#testWeatherClear').disabled = !isFn(g, 'worldTestWeather');
+    document.querySelector('#timeApply').disabled = !scene;
     if (!previewLoaded) return;
 
     if (scene && items && !firstDaySynced) {
@@ -267,7 +246,8 @@ for (const id of [
       try {
         showDay(g);
         if (new URLSearchParams(location.search).get('weather') === 'rainbow') {
-          document.querySelector('#testRainbow').click();
+          document.querySelector('#seasonChoice').value = 'rainbow';
+          previewWeather('rainbow', '雨後彩虹');
         }
       }
       catch (e) { report('天數同步失敗，請檢查瀏覽器控制台。', 'error'); }
@@ -327,14 +307,11 @@ for (const id of [
     if (previous !== next || !firstDaySynced) checkConnection();
   }, 900);
 
-  timeButtons.forEach(button => {
-    button.addEventListener('click', event => {
-      const game = court();
-      if (!send('time', { hour: Number(button.dataset.hour) })) return;
-      timeButtons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
-      report(`已切換至「${button.textContent.trim()}」，球場時間繼續前進。`, 'success');
-      if (isFn(game, 'activateCourtMusic')) game.activateCourtMusic(event);
-    });
+  document.querySelector('#timeApply').addEventListener('click', event => {
+    const game = court();
+    if (!send('time', { hour: Number(timeChoice.value) })) return;
+    report(`已切換至「${timeChoice.selectedOptions[0].text}」，球場時間繼續前進。`, 'success');
+    if (isFn(game, 'activateCourtMusic')) game.activateCourtMusic(event);
   });
 
   const catState = document.querySelector('#catState');
@@ -554,53 +531,24 @@ document.querySelector('#testSagArrow')
   });
   // ===== 開發者：天氣系統預覽 =====
 
-document.querySelector('#seasonApply').onclick = () => {
-  const kind = document.querySelector('#seasonChoice').value;
-  if (court()?.worldTestWeather?.(kind)) report('已切換天氣預覽。','success');
-};
+  function previewWeather(kind, label) {
+    const game = court();
+    if (!isFn(game, 'worldTestWeather')) {
+      report('天氣系統尚未載入。', 'error');
+      return;
+    }
+    if (kind === 'rainbow') send('time', { hour: 12.5 });
+    const ok = game.worldTestWeather(kind);
+    report(ok ? `已套用「${label}」。` : '目前無法套用天氣預覽。', ok ? 'success' : 'error');
+  }
 
-const weatherTests = [
-  ['testRainLight', 'light', '小雨'],
-  ['testRainMedium', 'medium', '中雨'],
-  ['testRainStorm', 'storm', '雷雨'],
-  ['testRainbow', 'rainbow', '雨後彩虹'],
-  ['testWeatherClear', 'clear', '停止天氣']
-];
-
-weatherTests.forEach(([id, kind, label]) => {
-
-  document.querySelector('#' + id)
-    .addEventListener('click', () => {
-
-      const g = court();
-
-      if (!isFn(g, 'worldTestWeather')) {
-
-        report(
-          '天氣系統尚未載入，請檢查 index.html。',
-          'error'
-        );
-
-        return;
-      }
-
-      // 彩虹需要白天，因此自動切換正午
-      if (kind === 'rainbow') {
-        send('time', { hour: 12.5 });
-      }
-
-      const ok = g.worldTestWeather(kind);
-
-      report(
-        ok
-          ? `已啟動：${label}。`
-          : '目前無法啟動天氣測試。',
-        ok ? 'success' : 'error'
-      );
-
-    });
-
-});
+  document.querySelector('#seasonApply').addEventListener('click', () => {
+    const selected = document.querySelector('#seasonChoice').selectedOptions[0];
+    previewWeather(selected.value, selected.text);
+  });
+  document.querySelector('#testWeatherClear').addEventListener('click', () => {
+    previewWeather('clear', '停止天氣');
+  });
   document.querySelector('#testBirthday').addEventListener('click', () => {
     const g = court();
     if (!isFn(g, 'startBirthday')) {
