@@ -410,6 +410,11 @@ volley(o.art, 0, 1.31, -.2, .27);
       o.art, 1.3, .17, 1.07,
       0, 3.59, 0, 0xe0a176
     );
+    const awning = new T3.Group();
+    o.art.add(awning);
+    for (const x of [-.56,.56]) cub(awning,.065,1.75,.075,x,4.52,-.50,0x355c97);
+    cub(awning,1.58,.11,1.34,0,5.42,-.02,0x476788).userData.winterTop = true;
+    o.parts.awning = awning;
 
     cub(
       o.art, 1.3, .63, .11,
@@ -804,7 +809,7 @@ create('machine', o => {
   // 底盤與機身
   cub(o.art, 1.75, .16, 1.14, 0, .46, 0, blue);
   cub(o.art, 1.05, .83, .79, -.16, 1.03, 0, cream);
-  cub(o.art, .86, .12, .72, -.24, 1.50, 0, blue);
+  cub(o.art, .86, .12, .72, -.24, 1.50, 0, blue).userData.winterTop = true;
 
   // 支架
   for (const z of [-.32, .32]) {
@@ -5197,6 +5202,7 @@ if (
   window.worldSceneCameraStep = dt => {
     const mode = cameraMode;
     const goal = mode === 'orbit' ? 0 : 1;
+    byId.get('chair').parts.awning.visible = mode !== 'chair';
     const wantFov = mode === 'chair' ? chairLook.fov : 45;
     if (Math.abs(cam.fov - wantFov) > .05) {
       cam.fov += (wantFov - cam.fov) * Math.min(1, dt * 6);

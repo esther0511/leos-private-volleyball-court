@@ -3,6 +3,7 @@
   'use strict';
   const snowRates = {snow:.23, heavy:.65, blizzard:1};
   const snowCeilings = {snow:.23, heavy:.69, blizzard:1};
+  const accumulationSeconds = {snow:240, heavy:180, blizzard:120};
   const version = {value:0};
   let mode='clear', manual=false, nextWeather=12, nightCheck=18;
   let snow=0, clouds=0, mist=0, gust=0, auroraTime=0, auroraLight=0;
@@ -34,23 +35,187 @@
             float slope=clamp(snowUp,0.,1.);
             float limit=drift+(1.-slope)*.48-peakBias*max(0.,snowPos.y);
             float islandSnowMask=smoothstep(limit-.024,limit+.024,islandCover)*smoothstep(.025,.06,islandCover)*smoothstep(.10,.35,slope);
-            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.96,.985),islandSnowMask);`);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.81,.91),islandSnowMask);`);
         };
         material.customProgramCacheKey=()=> 'island-snow-v1';
         material.needsUpdate=true;
       }
     });
   }
-  coat(ground);court.children.slice(0,2).forEach(o=>coat(o));
-  trees.forEach(tree=>coat(tree.g.children[1],.12));
-  horizonHills.forEach(hill=>coat(hill,.65/(hill.position.y*2)));
-  // A raised ridge keeps accumulated snow visible against the already white tape.
-  const netRidge=new T3.Mesh(new T3.SphereGeometry(1,20,10),L(0xeaf4ff));
-  netRidge.visible=false;
-  tape.add(netRidge);
-  netRidge.position.y=.045;
+  // Cool skylight on exposed faces supplements the existing warm court lights.
+  const moonFill = {value:0};
+  function snowMaterial(color, vertexColors=false) {
+    const mat=new T3.MeshLambertMaterial({color,vertexColors});
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.winterMoon=moonFill;
+      shader.vertexShader='varying float winterSkyFacing;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>',
+        '#include <defaultnormal_vertex>\n winterSkyFacing=inverseTransformDirection(normalize(transformedNormal),viewMatrix).y;');
+      shader.fragmentShader='uniform float winterMoon; varying float winterSkyFacing;\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',
+        'gl_FragColor.rgb += diffuseColor.rgb*vec3(.46,.45,.32)*winterMoon*(.35+.65*max(winterSkyFacing,0.));\n#include <tonemapping_fragment>');
+    };
+    return mat;
+  }
+  const ice=snowMaterial(0xcfe2f3);
+  const bankIce=snowMaterial(0xc6daed,true);
+  const peakIce=bankIce.clone();
+  peakIce.onBeforeCompile=bankIce.onBeforeCompile;
+  peakIce.polygonOffset=true;
+  peakIce.polygonOffsetFactor=-2;
+  peakIce.polygonOffsetUnits=-2;
+  const snowForms = [];
+  const patches = [];
+  function snowMesh(parent, geometry, material = ice) {
+    const mesh = new T3.Mesh(geometry, material);
+    mesh.raycast = () => {};
+    mesh.visible = false;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // A shared cap follows the sphere at every depth, including the scalloped hem.
+  const cap = new T3.SphereGeometry(1, 24, 7, 0, 2*Math.PI, 0, Math.PI/2);
+  const crowns = trees.map(({g}) => snowMesh(g.children[1], cap));
+  function shapeCrowns(cover) {
+    const pos = cap.attributes.position;
+    for (let j=0; j<=7; j++) for (let i=0; i<=24; i++) {
+      const a = i*Math.PI/12;
+      const angle = j/7 * Math.sqrt(cover) * (1.48 + .145*Math.cos(3*a) + .065*Math.sin(5*a));
+      const radius = 1.215 + cover*(.12-.065*(j/7)**4);
+      pos.setXYZ(j*25+i, -radius*Math.cos(a)*Math.sin(angle),
+        radius*Math.cos(angle), radius*Math.sin(a)*Math.sin(angle));
+    }
+    pos.needsUpdate = true;
+    cap.computeVertexNormals();
+    cap.computeBoundingSphere();
+    crowns.forEach(mesh => {mesh.visible = cover > 0;});
+  }
+
+  // The seven edges match each mountain's cone; the snowline alternates in height.
+  horizonHills.forEach((hill, index) => {
+    const {height, radius, radialSegments:n} = hill.geometry.parameters;
+    const vertices = [], colors = [];
+    function edge(i) {
+      const a = (i%n)*Math.PI*2/n;
+      const depth = .35 + .048*Math.cos(3*a+index);
+      return [Math.sin(a)*radius*depth*1.015, -depth*height, Math.cos(a)*radius*depth*1.015];
+    }
+    // Fold the snowline twice per face while keeping each point on the cone.
+    function facePoint(i,t,depth) {
+      const a=edge(i),b=edge(i+1);
+      return [(a[0]/-a[1]*(1-t)+b[0]/-b[1]*t)*depth*height,
+        -depth*height,(a[2]/-a[1]*(1-t)+b[2]/-b[1]*t)*depth*height];
+    }
+    for(let i=0;i<n;i++){
+      const tip=[0,.018,0];
+      const depths=[-edge(i)[1]/height,.375,.275+.012*Math.sin(index+i),-edge(i+1)[1]/height];
+      const stops=[0,.42,.72,1];
+      for(let k=0;k<3;k++){
+        const outline=[];
+        for(let j=0;j<=4;j++){
+          const t=j/4, smooth=t*t*(3-2*t);
+          outline.push(facePoint(i,stops[k]+(stops[k+1]-stops[k])*t,
+            depths[k]+(depths[k+1]-depths[k])*smooth));
+        }
+        for(let j=0;j<4;j++){
+          vertices.push(...tip,...outline[j],...outline[j+1]);
+          colors.push(1,1,1,.95,.96,1,.95,.96,1);
+        }
+      }
+    }
+    const geo = new T3.BufferGeometry();
+    geo.setAttribute('position',new T3.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('color',new T3.Float32BufferAttribute(colors,3));
+    geo.computeVertexNormals();
+    const mesh = snowMesh(hill,geo,peakIce);
+    mesh.position.y = height/2;
+    snowForms.push(amount => {mesh.visible = amount>0; mesh.scale.setScalar(Math.sqrt(amount));});
+  });
+
+  // Broad windward shoulders slope into a thin, irregular tongue.
+  function drift(x,z,rx,rz,height,angle,start,sides,seed) {
+    const vertices=[], colors=[], faces=[];
+    function vertex(x,y,z,shade) {
+      vertices.push(x,y,z); colors.push(shade,shade,Math.min(1,shade+.025));
+    }
+    vertex(-.23,1,.09,1);
+    for(const [ring,y,shade] of [[.28,.97,1],[.52,.85,.99],[.72,.64,.97],[.86,.40,.94],[.95,.16,.87],[1,0,.81]]) {
+      for(let i=0;i<sides;i++){
+        const a=i*2*Math.PI/sides;
+        const outline=1+.13*Math.sin(3*a+seed)+.09*Math.cos(2*a-seed)+.055*Math.sin(5*a+.7*seed);
+        vertex(Math.cos(a)*ring*outline-.23*(1-ring),y*(1+.11*Math.sin(a+seed)),
+          Math.sin(a)*ring*outline+.09*(1-ring),shade);
+      }
+    }
+    for(let i=0;i<sides;i++){
+      const j=(i+1)%sides;
+      faces.push(0,1+j,1+i);
+      for(let layer=0;layer<5;layer++){
+        const a=1+i+layer*sides,b=1+j+layer*sides;
+        faces.push(a,b,b+sides,a,b+sides,a+sides);
+      }
+    }
+    const geo=new T3.BufferGeometry();
+    geo.setAttribute('position',new T3.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('color',new T3.Float32BufferAttribute(colors,3));
+    geo.setIndex(faces);geo.computeVertexNormals();
+    const mesh=snowMesh(group,geo,bankIce);
+    mesh.position.set(x,.034,z);
+    mesh.rotation.y=angle;
+    patches.push({mesh,x,z,reach:1.4*Math.max(rx,rz)});
+    snowForms.push(amount=>{
+      const size=Math.sqrt(Math.max(0,(amount-start)/(1-start)));
+      mesh.visible=size>0;
+      mesh.scale.set(rx*size,height*size,rz*size);
+    });
+  }
+  // Each bank has its own footprint. Open grass separates clusters.
+  const banks=[
+    [-16,-10,6.3,2.9,.61,.42,0],[-19,-8,3.8,2.1,.35,-.35,.25],
+    [13,-12,7,3.1,.72,-.25,.03],[17,-10,4,2.4,.42,.38,.22],
+    [-17,6,5.8,3.0,.54,-.55,.04],[17,7,5.2,2.5,.48,-.64,.09],
+    [-4,-17,8,3.4,.75,-.17,.16],[5,16,7.5,3.1,.6,.25,.14],
+    [1,-26,13,5,.88,-.16,.30],[-13,24,11,4,.74,-.42,.37],
+    [26,-5,3.8,11,.68,.19,.32],[27,14,6.3,4,.79,.28,.29]
+  ];
+  banks.forEach((b,i)=>drift(...b,24,i*1.9));
+  for(const side of [-1,1]){
+    for(const end of [-1,1]) drift(side*11.7,end*7.25,.94,.56,.20,end*.46,.14,14,side+end);
+    drift(.15*side,side*5.15,.65,.38,.19,side*.55,.08,14,side);
+  }
+  function topSlab(host) {
+    const {width:w,height:h,depth:d} = host.geometry.parameters;
+    const shape = new T3.Shape();
+    const x=w/2,z=d/2,r=Math.min(.12,z*.55,x*.55);
+    shape.moveTo(-x+r,-z); shape.lineTo(x-r,-z); shape.quadraticCurveTo(x,-z,x,-z+r);
+    shape.lineTo(x,z-r); shape.quadraticCurveTo(x,z,x-r,z); shape.lineTo(-x+r,z);
+    shape.quadraticCurveTo(-x,z,-x,z-r); shape.lineTo(-x,-z+r); shape.quadraticCurveTo(-x,-z,-x+r,-z);
+    const geo = new T3.ExtrudeGeometry(shape,{depth:.14,bevelEnabled:true,bevelSegments:4,steps:1,bevelSize:.025,bevelThickness:.035,curveSegments:5});
+    geo.rotateX(-Math.PI/2);
+    const mesh = snowMesh(host,geo);
+    mesh.position.y=h/2+.001;
+    snowForms.push(amount => {mesh.visible=amount>0; const size=Math.sqrt(amount);
+      mesh.scale.set(size,size,size);});
+  }
+  topSlab(bx);
+  sc.traverse(obj => {if(obj.userData.winterTop) topSlab(obj);});
+
+  ground.material.onBeforeCompile=shader=>{
+    shader.uniforms.winterCover=version;
+    shader.fragmentShader='uniform float winterCover;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.40,.50,.54),smoothstep(0.,.85,winterCover));');
+  };
+  ground.material.needsUpdate=true;
+  let previousSnow = -1;
+  function updateSnowForms() {
+    const cover=Math.round(version.value*120)/120;
+    if(cover===previousSnow)return;
+    previousSnow=cover;
+    shapeCrowns(cover);
+    snowForms.forEach(update=>update(cover));
+
+  }
   let sea=null;
-  sc.traverse(o=>{if(o.userData.snowSurface)coat(o);if(o.userData.seaSurface)sea=o;});
+  sc.traverse(o=>{if(o.userData.snowSurface && !['chair','machine'].includes(o.parent?.userData.worldItem))coat(o);if(o.userData.seaSurface)sea=o;});
   const seaOpacity=sea?.material.opacity;
 
   function flakeTexture(crystal) {
@@ -140,15 +305,24 @@
     mesh.rotation.x=-Math.PI/2;mesh.visible=false;group.add(mesh);return mesh;
   });
   let trackIndex=0,lastX=Infinity,lastZ=Infinity;
-  // Same ground drift as the shader, so bare patches produce no tracks or powder.
-  function snowOnGround(x,z){
-    const drift=.48+.26*Math.sin(x*.14+Math.sin(z*.12))+.20*Math.cos(z*.21+x*.07);
-    return version.value>.06 && version.value>drift;
+  const surfaceRay = new T3.Raycaster();
+  surfaceRay.ray.direction.set(0,-1,0);
+  function snowHeight(x,z){
+    let y=0;
+    const hits=[];
+    surfaceRay.ray.origin.set(x,2,z);
+    for(const {mesh,x:cx,z:cz,reach} of patches){
+      if(!mesh.visible || Math.abs(x-cx)>reach || Math.abs(z-cz)>reach)continue;
+      hits.length=0;
+      T3.Mesh.prototype.raycast.call(mesh,surfaceRay,hits);
+      for(const hit of hits)y=Math.max(y,hit.point.y);
+    }
+    return y;
   }
   function paw(x,z,dx,dz){
-    if(!snowOnGround(x,z) || Math.hypot(x-lastX,z-lastZ)<.26)return;
+    if(!snowHeight(x,z) || Math.hypot(x-lastX,z-lastZ)<.26)return;
     const mesh=tracks[trackIndex++%tracks.length],side=trackIndex%2?.09:-.09;
-    mesh.position.set(x+dz*side,.041,z-dx*side);mesh.rotation.z=-Math.atan2(dx,-dz);
+    mesh.position.set(x+dz*side,snowHeight(x+dz*side,z-dx*side)+.008,z-dx*side);mesh.rotation.z=-Math.atan2(dx,-dz);
     mesh.userData.life=15;mesh.visible=true;lastX=x;lastZ=z;
   }
   const dustGeo=new T3.BufferGeometry(),dustData=new Float32Array(3*18);
@@ -157,7 +331,7 @@
   dust.frustumCulled=false;dust.visible=false;group.add(dust);
   const velocity=new Float32Array(dustData.length);let dustLife=0;
   function bounce(p){
-    if(bday.active || !snowOnGround(p.x,p.z))return;
+    if(bday.active || !snowHeight(p.x,p.z))return;
     for(let j=0;j<dustData.length;j+=3){
       dustData.set([p.x,.08,p.z],j);velocity.set([rnd(-1,1),rnd(.45,1.25),rnd(-1,1)],j);
     }
@@ -267,13 +441,12 @@
     clouds=mix(clouds,mode==='cloud'?1:snow*.58,dt,.29);
     mist=mix(mist,mode==='mist'||(!manual&&fogTime>0)?1:gust*.95,dt,.25);
     const ceiling=snowCeilings[mode]||0;
-    if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt*snow*.036);
+    if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt * ceiling / accumulationSeconds[mode] * Math.min(1, snow / snowRates[mode]));
     else if(!ceiling) version.value=Math.max(0,version.value-dt*.004);
-    const ridge=Math.max(0,version.value-.42);
-    netRidge.visible=ridge>0;
-    netRidge.scale.set(.19*ridge,.22*ridge,Math.min(4.92,ridge*12));
+    updateSnowForms();
     if(sea)sea.material.opacity=seaOpacity+(1-seaOpacity)*Math.min(1,version.value*8);
     const daylight=T3.MathUtils.smoothstep(hour,4.5,7)*(1-T3.MathUtils.smoothstep(hour,17,19.5));
+    moonFill.value=1-daylight;
     winterSky.copy(grayNight).lerp(grayDay,daylight);sc.background.lerp(winterSky,clouds*.78);sc.fog.color.copy(sc.background);
     sc.fog.near=70-53*mist;sc.fog.far=230-163*mist;sunL.intensity*=1-.57*clouds;
     const direction=.65+.6*Math.sin(clk*.053);
