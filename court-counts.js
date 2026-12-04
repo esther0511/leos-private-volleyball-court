@@ -2,6 +2,17 @@
 (() => {
   if (VB_IS_DEV || window.top !== window || location.hostname !== 'esther0511.github.io' ||
       !/^\/leos-private-volleyball-court\/(index\.html)?$/.test(location.pathname)) return;
+  const exclusionKey = 'leos-private-volleyball-court:exclude-stats';
+  const excludeThisVisit = new URLSearchParams(location.search).get('stats') === 'off';
+  function excluded() {
+    try { return excludeThisVisit || localStorage.getItem(exclusionKey) === '1'; }
+    catch { return true; }
+  }
+  if (excludeThisVisit) {
+    try { localStorage.setItem(exclusionKey, '1'); } catch {}
+  }
+  if (excluded()) return;
+
   const url = 'https://vqpamwewkyukqzhputbt.supabase.co/rest/v1/rpc/count_court_interaction';
   const key = 'sb_publishable_vKJrBaByLL0RVS7zgCdJYQ_uZ89G_28';
   const flags = new Map(), pending = new Map(), watchers = [];
@@ -30,6 +41,12 @@
   }
   const batches = new Map();
   function flush() {
+    // Another tab can opt this browser out while this one has unsent counts.
+    if (excluded()) {
+      pending.clear();
+      batches.clear();
+      return;
+    }
     for (const [item,bits] of pending) {
       if (batches.has(item)) continue;
       batches.set(item,{receipt:crypto.randomUUID(),item,flags:bits});
