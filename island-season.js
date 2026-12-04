@@ -33,8 +33,8 @@
             float drift=.48+.20*sin(p.x*.39+sin(p.y*.37))+.16*cos(p.y*.61+p.x*.17)+.10*sin(dot(p,vec2(.91,-.65)))+.045*cos(p.x*2.7+p.y*1.8);
             float slope=clamp(snowUp,0.,1.);
             float limit=drift+(1.-slope)*.48-peakBias*max(0.,snowPos.y);
-            float patch=smoothstep(limit-.012,limit+.012,islandCover)*smoothstep(.025,.06,islandCover)*smoothstep(.10,.35,slope);
-            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.96,.985),patch);`);
+            float islandSnowMask=smoothstep(limit-.012,limit+.012,islandCover)*smoothstep(.025,.06,islandCover)*smoothstep(.10,.35,slope);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.96,.985),islandSnowMask);`);
         };
         material.customProgramCacheKey=()=> 'island-snow-v1';
         material.needsUpdate=true;

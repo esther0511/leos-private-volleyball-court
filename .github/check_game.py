@@ -74,6 +74,13 @@ def check_page(browser, base, dev):
                 typeof vbRoamStep === 'function' && typeof vbWeatherStep === 'function' &&
                 typeof vbDriftStep === 'function' && !!window.VBBoatCabin && !!window.VBCatModel
             """)
+            failed_programs = frame.evaluate("""() => {
+                const gl = R.getContext();
+                return R.info.programs.filter(p => !gl.getProgramParameter(p.program, gl.LINK_STATUS))
+                    .map(p => p.name + ' ' + gl.getProgramInfoLog(p.program));
+            }""")
+            if failed_programs:
+                raise RuntimeError("Unlinked scene materials: " + repr(failed_programs))
             first = frame.evaluate("R.info.render.frame")
             frame.wait_for_function("first => R.info.render.frame > first", arg=first)
             if frame.evaluate("VB_IS_DEV") != dev:
