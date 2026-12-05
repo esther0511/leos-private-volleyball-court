@@ -320,7 +320,7 @@
       ['stretch', '伸懶腰'], ['tail', '甩尾巴'], ['ears', '動耳朵'], ['none', '不理你']
     ];
     if (!asleep) choices.push(['blink', '慢慢眨眼'], ['squint', '瞇眼'],
-      ['wide', '放大瞳孔'], ['lickPaw', '舔手手'], ['walk', '走動']);
+      ['wide', '放大瞳孔'], ['lickPaw', '舔手手'], ['walk', '走動'], ['toy', '伏低、撥球與追球']);
     catAction.replaceChildren(...choices.map(([value, text]) => new Option(text, value)));
   }
   showCatActions();
@@ -335,7 +335,7 @@
     if (g.worldTestCat(catState.value, catAction.value)) {
       report(`黑貓（${catState.selectedOptions[0].text}）・${catAction.selectedOptions[0].text}`, 'success');
     } else {
-      report('黑貓正在登場或參加生日彩蛋，請稍後再播放。', 'error');
+      report('請等黑貓登場及生日彩蛋結束。預覽玩球時，請將小排球放在貓附近並結束整理。', 'error');
     }
   });
 
