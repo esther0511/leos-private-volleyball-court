@@ -25,9 +25,9 @@
           <option value="3">第 3 天・排球車</option>
           <option value="5">第 5 天・裁判椅</option>
           <option value="7">第 7 天・發球機</option>
-          <option value="10">第 10 天・野餐墊／香檳</option>
-          <option value="14">第 14 天・黑貓</option>
-          <option value="15">第 15 天・野餐籃</option>
+          <option value="9">第 9 天・野餐墊／香檳</option>
+          <option value="11">第 11 天・黑貓</option>
+          <option value="12">第 12 天・野餐籃</option>
           <option value="30">12/24・小帆船</option>
           <option value="31">12/25・Mr.Reply</option>
         </select>
@@ -43,7 +43,7 @@
           <p class="note">可直接預覽擊球效果。連發模式最多 20 球，不計分。</p>
         </details>
         <details class="item-tools" id="catTools">
-          <summary>第 14 天・黑貓測試</summary>
+          <summary>第 11 天・黑貓測試</summary>
           <label for="catState">狀態</label>
           <select id="catState">
             <option value="sleep">睡著</option>
@@ -175,11 +175,11 @@
     g.setWorldPreviewDay(day);
     document.querySelector('#gullTools').open = day === 31;
     document.querySelector('#machineTools').open = day === 7;
-    document.querySelector('#catTools').open = day === 14;
+    document.querySelector('#catTools').open = day === 11;
     document.querySelector('#dayHint').textContent = ({
       7: '按「特殊殺球效果」試打一次，可重播比較出手聲、尾跡與落點。',
-      10: '點野餐墊上的酒杯，看氣泡浮起。點旁邊的酒瓶，會彈開軟木塞並倒酒。',
-      14: '點場邊的黑貓會隨機回應，也可以在下方指定姿勢或動作。'
+      9: '點野餐墊上的酒杯，看氣泡浮起。點旁邊的酒瓶，會彈開軟木塞並倒酒。',
+      11: '點場邊的黑貓會隨機回應，也可以在下方指定姿勢或動作。'
     })[day] || '選擇天數後，直接點球場裡的物件。要測試登場過程，再按「測試殺球解鎖」。';
   }
 
@@ -328,8 +328,8 @@
   document.querySelector('#testCat').addEventListener('click', () => {
     const g = court();
     if (!isFn(g, 'worldTestCat')) return;
-    if (visitDay.value !== '14') {
-      visitDay.value = '14';
+    if (visitDay.value !== '11') {
+      visitDay.value = '11';
       showDay(g);
     }
     if (g.worldTestCat(catState.value, catAction.value)) {
