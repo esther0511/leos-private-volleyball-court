@@ -14,6 +14,7 @@
     glass: 9,
     champagne: 9,
     cat: 11,
+    catBall: 11,
     basket: 12,
     sailboat: 30
   });
@@ -29,6 +30,7 @@
     glass: '酒杯',
     champagne: '香檳',
     cat: '黑貓',
+    catBall: '貓咪的小排球',
     basket: '野餐籃',
     sailboat: '小帆船'
   };
@@ -45,6 +47,7 @@
     glass: [16, 13.2],
     champagne: [16, 13.2],
     cat: [12.4, -15],
+    catBall: [13.6, -15.5],
     basket: [16, 13.2],
     sailboat: [-38, 14]
   };
@@ -1887,7 +1890,7 @@ window.worldTestMachineStrike = kind => {
     clickZone(o, 1.6, 1.2, 1.6, 0, .5, 0, () => o.interact(o));
   }, o => {
     // 一個動作播完再受理下一次點擊；睡夢中的反應只判定一次去向。
-    if (CAT.actT > 0) return;
+    if (CAT.actT > 0 || CAT.state === 'play') return;
     const asleep = CAT.state === 'sleep';
     const pool = asleep ? sleepReactions : awakeReactions;
     playCatReaction(asleep, pool[Math.floor(Math.random() * pool.length)]);
@@ -1895,11 +1898,105 @@ window.worldTestMachineStrike = kind => {
     fixed: true
   });
 
+  const toyRadius = .14;
+  const toy = create('catBall', o => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f9cf23';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Three curved navy panels wrap continuously across the UV seam.
+    ctx.fillStyle = '#193e94';
+    for (let x = 0; x < canvas.width; x++) {
+      const angle = x / canvas.width * Math.PI * 2;
+      const center = canvas.height * (.5 + .23 * Math.sin(2 * angle));
+      ctx.fillRect(x, center - 8, 1, 16);
+      const branch = Math.sin(angle - .25);
+      if (Math.abs(branch) < .23) {
+        if (Math.cos(angle - .25) > 0) ctx.fillRect(x, 0, 1, center);
+        else ctx.fillRect(x, center, 1, canvas.height - center);
+      }
+    }
+    const mesh = orb(o.art, toyRadius, 0, toyRadius, 0, 0xffffff, 24, 16);
+    o.parts.rollAxis = new T3.Vector3();
+    mesh.material.map = new T3.CanvasTexture(canvas);
+    o.parts.ball = mesh;
+    clickZone(o, .42, .36, .42, 0, .18, 0, () => o.interact(o));
+  });
+
+  // The toy only moves during an autonomous bout. Layout edits take priority.
+  let toyStruck = false;
+  let playPhase = '', tapsLeft = 0, rollSpeed = 0, rollX = 0, rollZ = 0;
+  function canPlay() {
+    return active(toy) && !toy.arrival && !organizing && !(bday.active && bday.lit);
+  }
+  function startToyPlay(o) {
+    if (!canPlay() || Math.hypot(toy.x - o.x, toy.z - o.z) > 9) return false;
+    playPhase = 'follow';
+    toyStruck = false;
+    tapsLeft = 2;
+    rollSpeed = 0;
+    Object.assign(CAT, {state: 'play', t: 0, actT: 0});
+    return true;
+  }
+  function endToyPlay() {
+    playPhase = '';
+    rollSpeed = 0;
+    Object.assign(CAT, {state: 'idle', t: 0, wait: rnd(4, 9)});
+  }
+  function stepToyPlay(o, dt) {
+    if (!canPlay() || CAT.t > 12) return endToyPlay();
+    if (rollSpeed > 0) {
+      const step = rollSpeed * dt;
+      const x = toy.x + rollX * step, z = toy.z + rollZ * step;
+      if (legal(toy, x, z)) {
+        toy.x = x; toy.z = z;
+        place(toy);
+        toy.parts.ball.rotateOnWorldAxis(toy.parts.rollAxis, step / toyRadius);
+        rollSpeed = Math.max(0, rollSpeed - 1.4 * dt);
+      } else rollSpeed = 0;
+    }
+    const dx = toy.x - o.x, dz = toy.z - o.z;
+    const distance = Math.hypot(dx, dz);
+    const pose = o.parts.pose;
+    const heading = distance > .001 ? -Math.atan2(dz, dx) : pose.rotation.y;
+    const turn = wrapAngle(heading - pose.rotation.y);
+    pose.rotation.y += turn * Math.min(1, dt * 8);
+    if (playPhase === 'follow') {
+      if (distance > .55) {
+        const step = Math.min(distance - .54, (rollSpeed ? 1.45 : .85) * dt);
+        const x = o.x + dx / distance * step, z = o.z + dz / distance * step;
+        if (!legal(toy, x, z)) return endToyPlay();
+        o.x = x; o.z = z;
+        window.islandSeason?.paw(x, z, dx / distance, dz / distance);
+      } else if (!rollSpeed && Math.abs(turn) < .15) {
+        if (!tapsLeft) return endToyPlay();
+        playPhase = 'poise'; CAT.t = 0;
+      }
+    } else if (playPhase === 'poise' && CAT.t >= .55) {
+      playPhase = 'swat'; CAT.t = 0;
+    } else if (playPhase === 'swat') {
+      if (CAT.t >= .23 && tapsLeft > 0 && !toyStruck) {
+        const direction = heading + rnd(-.24, .24);
+        rollX = Math.cos(direction); rollZ = -Math.sin(direction);
+        toy.parts.rollAxis.set(rollZ, 0, -rollX);
+        rollSpeed = rnd(1.5, 2.0);
+        tapsLeft--; toyStruck = true;
+      }
+      if (CAT.t >= .48) { playPhase = 'follow'; CAT.t = 0; toyStruck = false; }
+    }
+  }
+
   if (VB_IS_DEV) window.worldTestCat = (state, action) => {
     const o = byId.get('cat');
     if (!active(o) || o.arrival || (bday.active && bday.lit)) return false;
     const asleep = state === 'sleep';
     if (!asleep && state !== 'awake') return false;
+    if (!asleep && action === 'toy') {
+      tgtP.set(o.x, .55, o.z);
+      return startToyPlay(o);
+    }
     const pool = asleep ? sleepReactions : awakeReactions;
     const reaction = pool.find(([name]) => name === action);
     if (!reaction && action !== 'pose' && action !== 'random' &&
@@ -1956,6 +2053,8 @@ window.worldTestMachineStrike = kind => {
     if (party) {
       if (C.state !== 'idle') { C.state = 'idle'; C.t = 0; }
       C.wait = 99;
+    } else if (C.state === 'play') {
+      stepToyPlay(o, dt);
     } else if (C.state === 'stir' && C.actT === 0) {
       C.t = 0;
       if (Math.random() < .35) {
@@ -1972,7 +2071,7 @@ window.worldTestMachineStrike = kind => {
     } else if (C.state === 'idle' && C.actT === 0 && C.t > C.wait) {
       const r = Math.random();
       if (r < .55) {
-        if (!startCatWalk(o)) C.t = 0;
+        if (!startToyPlay(o) && !startCatWalk(o)) C.t = 0;
       } else if (r < .85) { C.state = 'sleep'; C.t = 0; C.wait = rnd(20, 60); }
       else { C.t = 0; C.wait = rnd(3, 6); }
     } else if (C.state === 'walk') {
@@ -1989,7 +2088,7 @@ window.worldTestMachineStrike = kind => {
     }
     o.root.position.set(o.x, 0, o.z);
 
-    const sleeping = C.state === 'sleep' || C.state === 'stir', walking = C.state === 'walk';
+    const sleeping = C.state === 'sleep' || C.state === 'stir', walking = C.state === 'walk' || (C.state === 'play' && playPhase === 'follow');
     // 動作進度 0 → 1 → 0
     const s = C.actT > 0 ? Math.sin(Math.PI * (1 - C.actT / C.actDur)) : 0;
     const act = C.actT > 0 ? C.act : '';
@@ -2007,7 +2106,9 @@ window.worldTestMachineStrike = kind => {
     }
     const closed = sleeping || act === 'yawn';
     const standing = C.state === 'idle' && !act && !party && C.t > C.wait - 1.4;
-    VBCatModel.pose(P, { sleeping, walking, standing, party, closed, blink, act, s }, now, dt);
+    VBCatModel.pose(P, { sleeping, walking, standing: standing || C.state === 'play', party, closed, blink, act, s,
+      poise: C.state === 'play' && playPhase === 'poise' ? Math.sin(Math.PI * C.t / .55) : 0,
+      swat: C.state === 'play' && playPhase === 'swat' ? Math.sin(Math.PI * C.t / .48) : 0 }, now, dt);
   }
 // ===== 生日彩蛋：已解鎖黑貓的特殊反應 =====
 
@@ -2305,6 +2406,7 @@ window.worldBirthdayCatReaction = () => {
   for (const id of ['glass', 'champagne', 'basket']) {
     if (!layout[id] && layout.picnic) layout[id] = { ...layout.picnic };
   }
+  if (seen.cat) seen.catBall = true;
   if (seen.picnic) {
     seen.glass = true;
     seen.champagne = true;

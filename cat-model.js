@@ -235,7 +235,7 @@ window.VBCatModel = (() => {
     });
   }
 
-  function pose(P,{sleeping,walking,standing=false,party,closed,blink=0,act,s},time,dt){
+  function pose(P,{sleeping,walking,standing=false,party,closed,blink=0,act,s,poise=0,swat=0},time,dt){
     const k=P.blend, mix=1-Math.exp(-7*dt);
     k.walk+=((walking||standing?1:0)-k.walk)*mix;
     const rouse = act==='stretch' ? s : act==='yawn' || act==='meow' ? .30*s : 0;
@@ -247,6 +247,7 @@ window.VBCatModel = (() => {
     const w=k.walk, sl=k.sleep, st=k.stretch, stride=k.stride;
     hip.set(-.15-.09*w,.235+.23*w+.21*st-.085*sl,0);
     shoulder.set(.045+.26*w+.34*st+.13*sl,.765-.26*w-.50*st-.54*sl,0);
+    shoulder.y -= .13 * poise;
     axis.subVectors(shoulder,hip);
     P.body.position.copy(hip);P.body.scale.y=axis.length();P.body.quaternion.setFromUnitVectors(up,axis.normalize());
     P.head.position.copy(shoulder).addScaledVector(axis,.115);
@@ -285,6 +286,7 @@ window.VBCatModel = (() => {
       ankle.set((front?.104:-.15)+(front?.22:-.12)*w+(front?.42:0)*st+
         (front?.12:.07)*sl+.122*Math.sin(phase)*stride,
         .031+.062*Math.max(0,Math.cos(phase))*stride,side*(front?.077:.098));
+      if (i === 0 && swat) { ankle.x += .23 * swat; ankle.y += .11 * swat; }
       if (i===0 && pawWash) ankle.lerp(pawTarget, Math.min(1, pawWash*1.6));
       const leg=P.legs[i];axis.subVectors(socket,ankle);leg.position.copy(ankle);
       leg.scale.y=axis.length();leg.quaternion.setFromUnitVectors(up,axis.normalize());
