@@ -10,11 +10,11 @@
     cart: 3,
     chair: 5,
     machine: 7,
-    picnic: 10,
-    glass: 10,
-    champagne: 10,
-    cat: 14,
-    basket: 15,
+    picnic: 9,
+    glass: 9,
+    champagne: 9,
+    cat: 11,
+    basket: 12,
     sailboat: 30
   });
 
@@ -1634,7 +1634,7 @@ window.worldTestMachineStrike = kind => {
   return true;
 
 };
-  // ===== 第 10 天：野餐墊與香檳酒杯 =====
+  // ===== 第 9 天：野餐墊與香檳酒杯 =====
 
   const rugTex = (() => {
     const c = document.createElement('canvas');
@@ -1857,7 +1857,7 @@ window.worldTestMachineStrike = kind => {
   }, { onPicnic: true });
 
 
-  // ===== 第 14 天：睡覺的黑貓 =====
+  // ===== 第 11 天：睡覺的黑貓 =====
 
   const sleepReactions = [
     ['meow', 1], ['yawn', 2], ['stretch', 2.2], ['tail', 2], ['ears', 1.6], ['none', 0]
@@ -2036,7 +2036,7 @@ window.worldBirthdayCatReaction = () => {
   return true;
 
 };
-  // ===== 第 15 天：野餐籃、三明治、魚罐頭 =====
+  // ===== 第 12 天：野餐籃、三明治、魚罐頭 =====
    create('basket', o => {
     const wicker = 0xb58a68, dk = 0x906243, cx = -.95, cz = -.45;
 
