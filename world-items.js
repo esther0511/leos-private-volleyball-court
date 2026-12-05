@@ -401,45 +401,84 @@ volley(o.art, 0, 1.31, -.2, .27);
   
   // ===== 第 5 天：裁判椅 =====
 
+  const chairSeatY = 4.15;
+  const chairTopY = 5.56;
+
   create('chair', o => {
-    for (const x of [-.45, .45]) {
-      for (const z of [-.45, .45]) {
-        cub(
-          o.art, .1, 3.55, .1,
-          x, 1.79, z, 0x355c97
-        );
+    const frame = material(0x355c97);
+    const tread = material(0xf9f5e9);
+    const edge = material(0x476788);
+    const unitTube = new T3.CylinderGeometry(1, 1, 1, 10);
+    const up = new T3.Vector3(0, 1, 0);
+
+    function tube(from, to, radius, finish = frame) {
+      const direction = new T3.Vector3().subVectors(to, from);
+      const mesh = new T3.Mesh(unitTube, finish);
+      mesh.position.copy(from).lerp(to, .5);
+      mesh.scale.set(radius, direction.length(), radius);
+      mesh.quaternion.setFromUnitVectors(up, direction.normalize());
+      o.art.add(mesh);
+    }
+
+    // Every rung ends on the inclined uprights, including the lowest step.
+    function corner(side, end, y) {
+      const t = y / chairSeatY;
+      return new T3.Vector3(side * (1.26 - .55 * t), y, end * (1.15 - .56 * t));
+    }
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        tube(corner(side, end, .05), corner(side, end, chairSeatY), .049);
+        const foot = corner(side, end, .055);
+        cyl(o.art, .074, .084, .11, foot.x, foot.y, foot.z, 0x476788);
+      }
+      for (const y of [.38, 2.0, chairSeatY]) {
+        tube(corner(side, -1, y), corner(side, 1, y), .038);
       }
     }
-
-    cub(
-      o.art, 1.3, .17, 1.07,
-      0, 3.59, 0, 0xe0a176
-    );
-    const awning = new T3.Group();
-    o.art.add(awning);
-    for (const x of [-.56,.56]) cub(awning,.065,1.75,.075,x,4.52,-.50,0x355c97);
-    cub(awning,1.58,.11,1.34,0,5.42,-.02,0x476788).userData.winterTop = true;
-    o.parts.awning = awning;
-
-    cub(
-      o.art, 1.3, .63, .11,
-      0, 3.98, -.55, 0x355c97
-    );
-
-    for (let i = 0; i < 6; i++) {
-      cub(
-        o.art, .83, .06, .09,
-        0, .52 + i * .45, .58, 0xf9f5e9
-      );
+    for (let step = 1; step <= 7; step++) {
+      const y = chairSeatY * step / 8;
+      tube(corner(-1, -1, y), corner(1, -1, y), .045, tread);
+    }
+    for (const y of [.38, 2.0, chairSeatY]) {
+      tube(corner(-1, 1, y), corner(1, 1, y), .039);
     }
 
-    clickZone(
-      o, 1.6, 4.3, 1.5,
-      0, 2.15, 0,
-      () => o.interact(o)
-    );
+    const seat = cub(o.art, 1.49, .15, 1.28, 0, chairSeatY, 0, 0xe0a176);
+    seat.userData.winterTop = true;
 
-    }, () => {
+    // Rounded shoulders and a slight backward rake form the open chair back.
+    const back = new T3.Shape();
+    back.moveTo(-.65, 0);
+    back.lineTo(.65, 0);
+    back.lineTo(.61, .98);
+    back.quadraticCurveTo(.60, 1.12, .46, 1.13);
+    back.quadraticCurveTo(0, 1.19, -.46, 1.13);
+    back.quadraticCurveTo(-.60, 1.12, -.61, .98);
+    back.closePath();
+    const backrest = new T3.Mesh(new T3.ExtrudeGeometry(back, {
+      depth: .08, bevelEnabled: true, bevelSize: .025, bevelThickness: .025,
+      bevelSegments: 2, curveSegments: 6
+    }), edge);
+    backrest.position.set(0, chairTopY - 1.17, .51);
+    backrest.rotation.x = .10;
+    o.art.add(backrest);
+
+    // A single bent rail on each side connects the seat front to the back.
+    for (const side of [-1, 1]) {
+      const at = (y, z) => new T3.Vector3(side * .71, chairSeatY + y, z);
+      const rail = new T3.CurvePath();
+      rail.add(new T3.LineCurve3(at(0, -.54), at(.64, -.54)));
+      rail.add(new T3.QuadraticBezierCurve3(at(.64, -.54), at(.78, -.54), at(.78, -.40)));
+      rail.add(new T3.LineCurve3(at(.78, -.40), at(.78, .46)));
+      rail.add(new T3.QuadraticBezierCurve3(at(.78, .46), at(.78, .59), at(.64, .59)));
+      rail.add(new T3.LineCurve3(at(.64, .59), at(0, .59)));
+      o.art.add(new T3.Mesh(new T3.TubeGeometry(rail, 44, .045, 8, false), frame));
+      tube(at(0, .48), at(1.25, .61), .04);
+    }
+    tube(new T3.Vector3(-.71, chairSeatY + .76, .59),
+      new T3.Vector3(.71, chairSeatY + .76, .59), .042);
+    clickZone(o, 1.55, chairTopY, 1.4, 0, chairTopY / 2, 0, () => o.interact(o));
+  }, () => {
     cameraMode =
       cameraMode === 'chair' ? 'orbit' : 'chair';
 
@@ -4292,7 +4331,7 @@ cv.addEventListener('dblclick', e => {
     // ===== 新物件送達 =====
 
   const touched = load('vb-items-touched', {});
-  const TOP = { bottle: 1.9, towel: 1.2, cart: 2.6, chair: 5.3, machine: 2.8, picnic: 1.9, cat: 1.6, basket: 1.7, sailboat: 3.6 };
+  const TOP = { bottle: 1.9, towel: 1.2, cart: 2.6, chair: chairTopY, machine: 2.8, picnic: 1.9, cat: 1.6, basket: 1.7, sailboat: 3.6 };
   const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
   function markTouched(id) {
@@ -5314,7 +5353,6 @@ if (
   window.worldSceneCameraStep = dt => {
     const mode = cameraMode;
     const goal = mode === 'orbit' ? 0 : 1;
-    byId.get('chair').parts.awning.visible = mode !== 'chair';
     const wantFov = mode === 'chair' ? chairLook.fov : 45;
     if (Math.abs(cam.fov - wantFov) > .05) {
       cam.fov += (wantFov - cam.fov) * Math.min(1, dt * 6);
@@ -5333,7 +5371,7 @@ if (
     if (mode === 'chair') {
       const o = byId.get('chair');
 
-    p.set(0, 4.3, .25);
+    p.set(0, chairSeatY + 1.02, -.08);
     o.root.localToWorld(p);
 
     const cp = Math.cos(chairLook.pitch);
