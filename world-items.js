@@ -1964,7 +1964,7 @@ window.worldTestMachineStrike = kind => {
     const turn = wrapAngle(heading - pose.rotation.y);
     pose.rotation.y += turn * Math.min(1, dt * 8);
     if (playPhase === 'follow') {
-      if (distance > .54) {
+      if (distance > .55) {
         const step = Math.min(distance - .54, (rollSpeed ? 1.45 : .85) * dt);
         const x = o.x + dx / distance * step, z = o.z + dz / distance * step;
         if (!legal(toy, x, z)) return endToyPlay();
