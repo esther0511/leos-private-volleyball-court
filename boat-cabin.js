@@ -19,6 +19,60 @@
   const KEY = 'vb-boat-cabin-v1';
   const BOOK_PAGES = 48;
   const LEGACY_PAGES = 100;
+  const voyagePages = [
+    { date: '2/14/22', text: `這次帶了克萊爾推薦給我的書，原本打算至少讀完一章。
+
+但海風實在太冷，一點也不想把手伸出來。勉強翻了幾頁，還是決定把書收起來，準備返航。
+
+還是早點回家幫克萊爾做菜好了。` },
+    { date: '6/18/22', text: `今天經過了一塊形狀像是鯨魚的礁岩。
+
+突然有點好奇，在我還沒出生以前，它是不是就已經在這裡了？
+
+不知道曾有多少人經過它，又有多少人和我一樣，盯著它發呆。` },
+    { date: '12/1/23', text: `剛才整理衣服時，發現上面還黏著幾根安琪的毛。
+
+不知道她現在是不是又睡在我的枕頭上。` },
+    { date: '12/2/23', text: `有時候出航前會覺得，只要在海上待幾天，應該就能想清楚一些事情。
+
+但常常是回去以後，還是不知道該怎麼辦。
+
+不過，通常那幾天都能睡得滿好的。` },
+    { date: '10/30/24', text: `想了很久，還是不知道回去以後該怎麼和她聊那件事。
+
+在心裡演練了幾次，怎麼說都覺得有些奇怪。
+
+平常明明有那麼多話可以聊，偏偏這種時候，卻連第一句話都不知道該怎麼開口。` },
+    { date: '7/15/25', text: `上次出航前寫的信，竟然直到這次出航才想起來要拆。看著上面寫的煩惱，我一點也想不起是什麼事情。看來航行使我忘記煩惱。
+
+— — —
+
+剛剛突然想起來是什麼事了。大概半年前，咖啡廳一直請不到人，生意也不太好。老闆一度考慮把店收起來，那時候還以為自己要沒工作了，幾乎每天都睡不好。幸好後來有繼續經營下去，因為沒過多久生意就好了起來。
+
+不過回想起這件事時，我印象最深刻的是返航那天，克萊爾在岸邊拿給我的焦糖布蕾。那是我吃過最好吃的布丁。看來是克萊爾會使我忘記煩惱，好想見她呀。` },
+    { date: '7/16/25', text: `下午有一隻海鷗在船上待了很久。
+
+本來以為牠只是飛累了，後來發現牠一直盯著我用保鮮盒裝起來的三明治。
+
+分了一點給牠以後，牠就飛走了。
+
+真是個目的明確的傢伙。` },
+    { date: '12/3/26', text: `原本預計昨晚就要到家的，但在返航時天空飄起雨滴，接著雨勢變得又快又急，風浪也愈來愈強。
+
+後來幾乎沒辦法控制船的航向，連自己被吹到了哪裡都不太清楚。
+
+就在我以為自己可能再也回不了家的時候，小船被海浪推到一片礁岩後方，擱在了兩塊岩石之間。我就在那裡熬到了天亮。
+
+今天上午，天空晴朗得像昨晚無事發生。
+
+甚至還出現了一道彩虹，像是在慶祝我撿回一條命，又或者，它知道今天是我的生日。
+
+看著陽光落在海面上，隨著波浪一閃一閃的，突然想起第一次學習駕駛帆船的時候，也是被這樣的景色吸引。
+
+海浪有自己的起伏，而我能做的，是順著風向調整船帆，讓小船在海浪間前行。
+
+在海上的時候，總會特別清楚地感覺到，人類真的很渺小。` }
+  ];
   const FIRST_LETTER_TEXT = `給返航後的我：
 
 如你所知，每當身心感到沉重時，我總會來到大海，過上幾天漫無目的的日子。
@@ -319,7 +373,7 @@ document.head.append(boatHudStyle);
   document.body.append(panel);
   const content = panel.querySelector('[data-content]');
   const title = panel.querySelector('[data-title]');
-  let view = 'bag', tab = 'bottles', entryIndex = 0;
+  let view = 'bag', tab = 'bottles', journalPage = 0;
   let seenSailing = false;
   const button = (text, fn, disabled=false) => {
     const b=document.createElement('button');b.type='button';b.textContent=text;b.disabled=disabled;
@@ -347,13 +401,13 @@ document.head.append(boatHudStyle);
   }
   function renderJournal() {
     if(!state.log){hint('航海日誌還留在船上。');return;}
-    hint(`共 ${state.pageCapacity} 頁，剩 ${state.pagesRemaining} 頁空白。日誌每頁文字會自動保存在這台裝置。`);
+    hint(`共 ${voyagePages.length + state.pageCapacity} 頁，剩 ${state.pagesRemaining} 頁空白。日誌每頁文字會自動保存在這台裝置。`);
     const bar=tools(content);
     bar.append(button('寫新的一頁',()=>{
       if(state.pagesRemaining<=0)return;
       state.pagesRemaining--;state.entries.unshift({id:newId(),text:'',at:Date.now()});
       if (!persist()) { state.entries.shift(); state.pagesRemaining++; hint('儲存失敗，未新增頁面。'); return; }
-      playItemSound('paper-turn');entryIndex=0;render();
+      playItemSound('paper-turn');journalPage=voyagePages.length+state.entries.length-1;render();
     },state.pagesRemaining===0));
     bar.append(button('取出一張空白紙',()=>{
       if(state.pagesRemaining<=0)return;
@@ -361,18 +415,30 @@ document.head.append(boatHudStyle);
       if (!persist()) { state.sheets.shift(); state.pagesRemaining++; hint('儲存失敗，未取出紙張。'); return; }
       playItemSound('paper-turn');tab='sheets';render();
     },state.pagesRemaining===0));
-    if(state.entries.length===0){hint('這本日誌目前還沒有寫過的頁面。');return;}
-    entryIndex=Math.min(entryIndex,state.entries.length-1);
-    const entry=state.entries[entryIndex];
-    const r=row(`第 ${state.entries.length-entryIndex} 頁`,'');
-    const box=el('textarea');box.maxLength=MAX_TEXT;
-    box.value=entry.text;box.placeholder='在這一頁留下文字……';
-    box.setAttribute('aria-label','航海日誌內容');
-    box.addEventListener('input',()=>{entry.text=box.value;persist();});
-    r.append(box);
-    const turn=tools(r);
-    turn.append(button('上一頁',()=>{playItemSound('paper-turn');entryIndex++;render();},entryIndex>=state.entries.length-1));
-    turn.append(button('下一頁',()=>{playItemSound('paper-turn');entryIndex--;render();},entryIndex===0));
+    const pageCount = voyagePages.length + state.entries.length;
+    journalPage = Math.min(journalPage, pageCount - 1);
+    const story = voyagePages[journalPage];
+    const r = row(story ? story.date : `第 ${journalPage + 1} 頁`, '');
+    if (story) {
+      r.append(el('div', 'vb-paper', story.text));
+    } else {
+      const entry = state.entries[pageCount - 1 - journalPage];
+      const box = el('textarea');
+      box.maxLength = MAX_TEXT;
+      box.value = entry.text;
+      box.placeholder = '在這一頁留下文字……';
+      box.setAttribute('aria-label', '航海日誌內容');
+      box.addEventListener('input', () => { entry.text = box.value; persist(); });
+      r.append(box);
+    }
+    const turn = tools(r);
+    function turnPage(offset) {
+      playItemSound('paper-turn');
+      journalPage += offset;
+      render();
+    }
+    turn.append(button('上一頁', () => turnPage(-1), journalPage === 0));
+    turn.append(button('下一頁', () => turnPage(1), journalPage === pageCount - 1));
   }
   function packSheet(sheet, empty) {
     if (!state.bottles.includes(empty) || empty.text || !sheet.text.trim() || !state.sheets.includes(sheet)) return;
