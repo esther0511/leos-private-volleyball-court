@@ -282,6 +282,7 @@ function collectDriftBottle({
     #vbBoatCabin textarea::placeholder {color:#77756f;}
     #vbBoatCabin .vb-paper {padding:14px 13px;border-radius:9px;background:#f9f1df;color:#263653;
       white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;min-height:66px;user-select:text;}
+    #vbBoatCabin .vb-voyage-ink {color:#192f52;}
     #vbBoatCabin .vb-count {font-size:12px;color:#ffe4ba;}
     @media(max-width:560px) {
       #vbBoatCtrl {width:min(218px,calc(100vw - 32px));padding:11px;}
@@ -421,7 +422,7 @@ document.head.append(boatHudStyle);
     const story = voyagePages[journalPage];
     const r = row(`${journalPage + 1}/${totalPages}`, '');
     if (story) {
-      r.append(el('div', 'vb-paper', `${story.date}\n\n${story.text}`));
+      r.append(el('div', 'vb-paper vb-voyage-ink', `${story.date}\n\n${story.text}`));
     } else {
       const entry = state.entries[pageCount - 1 - journalPage];
       const box = el('textarea');
