@@ -165,14 +165,26 @@
   const preview = document.querySelector('#preview');
   const status = document.querySelector('#status');
   const visitDay = document.querySelector('#visitDay');
-  const requestedDay = new URLSearchParams(location.search).get('day');
+  const previewUrl = new URL(location.href);
+  const dayKey = 'vb-dev-preview-day';
+  const requestedDay = previewUrl.searchParams.get('day');
   if ([...visitDay.options].some(option => option.value === requestedDay)) {
     visitDay.value = requestedDay;
+  } else {
+    try {
+      const savedDay = localStorage.getItem(dayKey);
+      if ([...visitDay.options].some(option => option.value === savedDay)) visitDay.value = savedDay;
+    } catch { /* Storage may be disabled. */ }
   }
 
   function showDay(g) {
     const day = Number(visitDay.value);
     g.setWorldPreviewDay(day);
+    try { localStorage.setItem(dayKey, visitDay.value); } catch { /* Preview still works. */ }
+    if (previewUrl.searchParams.has('day') && previewUrl.searchParams.get('day') !== visitDay.value) {
+      previewUrl.searchParams.set('day', visitDay.value);
+      history.replaceState(history.state, '', previewUrl);
+    }
     document.querySelector('#gullTools').open = day === 31;
     document.querySelector('#machineTools').open = day === 7;
     document.querySelector('#catTools').open = day === 11;
