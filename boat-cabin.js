@@ -720,7 +720,7 @@ document.head.append(boatHudStyle);
       persist();
     }
 
-    open('letter', 'paper-turn', 'letters');
+    open('letter', 'envelope-slide', 'letters');
 
     return true;
   },
