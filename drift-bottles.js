@@ -1424,7 +1424,7 @@ const wet = [
   let reading = null;
 
   function showLetter(o) {
-    playItemSound('paper-turn');
+    playItemSound('note-unroll');
     o.mode = 'reading';
     reading = o;
 
