@@ -709,6 +709,42 @@ if (weather.kind !== 'none') {
 }
 
 
+// A reload resumes this tab's simulation, including unfinished transitions.
+const environmentKey = 'vb-environment-v1-' + (VB_IS_DEV ? 'preview' : 'game');
+const rainFields = ['remaining','strength','wet','lightning','lightningIn','rainbowTime','rainbowPulse'];
+
+function saveEnvironment() {
+  const rain = {kind:weather.kind};
+  for (const key of rainFields) rain[key] = weather[key];
+  const clock = {Tm,tgt,phaseStart,phaseElapsed,phaseDuration};
+  try {
+    sessionStorage.setItem(environmentKey, JSON.stringify({clock,rain,season:window.islandSeason.snapshot()}));
+  } catch { /* Storage may be unavailable. */ }
+}
+
+function restoreEnvironment() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(environmentKey));
+    if (!saved) return;
+    const {clock,rain,season} = saved;
+    if (!clock || !['Tm','phaseStart','phaseElapsed','phaseDuration'].every(key => Number.isFinite(clock[key])) ||
+        clock.phaseDuration <= 0 || (clock.tgt !== null && !Number.isFinite(clock.tgt))) return;
+    if (!rain || !['none','light','medium','storm'].includes(rain.kind) ||
+        !rainFields.every(key => Number.isFinite(rain[key]))) return;
+    ({Tm,tgt,phaseStart,phaseElapsed,phaseDuration} = clock);
+    weather.kind = rain.kind;
+    for (const key of rainFields) weather[key] = rain[key];
+    window.islandSeason.restore(season);
+    if (weather.rainbowTime > 0) positionRainbowInSky();
+  } catch { /* Start normally when session data cannot be read. */ }
+}
+
+restoreEnvironment();
+window.addEventListener('pagehide', saveEnvironment);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveEnvironment();
+});
+
 // 提供原本球場呼叫
 window.vbWeatherTapCloud = weatherTapCloud;
 window.vbWeatherStep = weatherStep;
