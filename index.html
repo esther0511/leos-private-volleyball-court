@@ -540,8 +540,30 @@ const mkFlat=(w,d,y,c)=>{const m=new T3.Mesh(new T3.PlaneGeometry(w,d),L(c));m.r
 
 /* ground, hills, court */
 const ground=new T3.Mesh(new T3.CircleGeometry(150,64),L(0x52aed4));ground.rotation.x=-PI/2;ground.userData.block=1;sc.add(ground);hitList.push(ground);const horizonHills = [];
-for(let i=0;i<16;i++){const a=i/16*PI*2+rnd(-.1,.1),r=rnd(88,112),h=rnd(9,22)*(VB_IS_DEV ? 1.18 : 1),h0=new T3.Mesh(new T3.ConeGeometry(rnd(14,24),h,7),L(0x4d8fbb));
-  h0.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r);h0.userData.block=1;sc.add(h0);hitList.push(h0);horizonHills.push(h0)}
+// [x, z, base radius, height] — one stable silhouette for each direction.
+const mountainLayout = [
+  [99, 3, 19, 15], [93, 36, 22, 18], [76, 71, 16, 12], [35, 90, 21, 20],
+  [-3, 106, 18, 14], [-34, 87, 23, 19], [-73, 70, 17, 11], [-96, 37, 21, 17],
+  [-98, -4, 20, 15], [-91, -41, 16, 12], [-73, -78, 22, 21], [-39, -90, 20, 16],
+  [4, -100, 18, 13], [41, -93, 23, 20], [72, -68, 17, 14], [89, -34, 21, 18]
+];
+function addHorizonHill(x, z, radius, height) {
+  const hill = new T3.Mesh(new T3.ConeGeometry(radius, height, 7), L(0x4d8fbb));
+  hill.position.set(x, height / 2, z);
+  hill.userData.block = 1;
+  sc.add(hill);
+  hitList.push(hill);
+  horizonHills.push(hill);
+}
+if (VB_IS_DEV) {
+  for (const [x, z, radius, height] of mountainLayout) addHorizonHill(x, z, radius, height * 1.18);
+} else {
+  for (let i = 0; i < 16; i++) {
+    const angle = i / 16 * PI * 2 + rnd(-.1, .1);
+    const distance = rnd(88, 112), height = rnd(9, 22);
+    addHorizonHill(Math.cos(angle) * distance, Math.sin(angle) * distance, rnd(14, 24), height);
+  }
+}
 const court=new T3.Group();court.userData.block=1;sc.add(court);hitList.push(court);
 court.add(mkFlat(24,15,.01,0x355c97),mkFlat(18,9,.02,0xe0a176));
 const ln=(x,z,w,d)=>{const m=mkFlat(w,d,.03,0xffffff);m.position.x=x;m.position.z=z;court.add(m)};
