@@ -914,7 +914,7 @@ for (let i = 0; i < 530; i++) {
   // 星點位置隨機生成。每十顆分配兩顆淡藍、一顆暖黃。
   const tintSlot = i % 10;
   const tint = tintSlot < 2 ? 0xa2d2ff : tintSlot === 2 ? 0xfff3b0 : 0xffffff;
-  const sparkle = i < 70 && i % 18 === 0;
+  const sparkle = i < 53;
   const s = new T3.Sprite(
     new T3.SpriteMaterial({
       color: new T3.Color(tint).lerp(new T3.Color(0xffffff), 0.45),
