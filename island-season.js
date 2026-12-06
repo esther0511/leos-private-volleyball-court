@@ -470,7 +470,22 @@
     }
     updateWind();
   }
-  window.islandSeason={step,preview,bounce,paw,get overcast(){return clouds;},
+  function snapshot() {
+    return {mode, manual, nextWeather, nightCheck, snow, clouds, mist, gust,
+      auroraTime, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
+  }
+
+  function restore(state) {
+    if (!state || !['clear','cloud','snow','heavy','blizzard','mist','light','medium','storm'].includes(state.mode)) return;
+    const numeric = ['nextWeather','nightCheck','snow','clouds','mist','gust','auroraTime','auroraLight','fogTime','cover'];
+    if (!numeric.every(key => Number.isFinite(state[key]))) return;
+    ({mode,nextWeather,nightCheck,snow,clouds,mist,gust,auroraTime,auroraLight,fogTime} = state);
+    version.value = Math.max(0, Math.min(1, state.cover));
+    manual = VB_IS_DEV && state.manual === true;
+    holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
+    previousHoliday = state.previousHoliday === true;
+  }
+  window.islandSeason={snapshot,restore,step,preview,bounce,paw,get overcast(){return clouds;},
     interactiveRain(){mode='clear';nextWeather=50;},
     pause(){group.visible=false;stopWind();sc.fog.near=70;sc.fog.far=230;}
   };
