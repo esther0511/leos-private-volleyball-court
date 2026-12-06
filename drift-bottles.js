@@ -335,12 +335,25 @@ const wet = [
   );
 
   // 原有遠海方向的山丘。
-  const seaHills =
-    typeof horizonHills !== 'undefined'
-      ? horizonHills.filter(
-          h => h.position.x < -35
-        )
-      : [];
+  // Test the mountain footprint against both banks at its original position.
+  // Keep the smaller sideways move that clears the channel.
+  const coastalHills = [];
+  for (const hill of horizonHills) {
+    const {x, z} = hill.position;
+    const {radius} = hill.geometry.parameters;
+    if (x - radius >= COAST.begin) continue;
+    let north = 0, south = 0;
+    for (let i = 0; i <= 64; i++) {
+      const dx = radius * (i / 32 - 1);
+      if (x + dx >= COAST.begin) continue;
+      const depth = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+      north = Math.max(north, shoreZ(x + dx, 1) - (z - depth));
+      south = Math.max(south, z + depth - shoreZ(x + dx, -1));
+    }
+    if (north > 0 && south > 0) {
+      coastalHills.push({hill, z, shift: north < south ? north + 1 : -south - 1});
+    }
+  }
 
   // ====================================
   // 五、依照日期逐漸形成海岸
@@ -471,6 +484,9 @@ const wet = [
         );
       }
 
+      for (const {hill, z, shift} of coastalHills) {
+        hill.position.z = z + shift * length;
+      }
       lastTerrain = p;
     }
 
@@ -485,10 +501,6 @@ const wet = [
       mesh.visible = false;
     }
 
-    // 遠海方向不再有湖泊式山丘。
-    for (const hill of seaHills) {
-      hill.visible = !open;
-    }
 
     // 小帆船撞到岩石時輕微搖晃。
     const a = boat.arrival;

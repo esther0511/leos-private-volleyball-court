@@ -2564,12 +2564,7 @@ window.worldBirthdayCatReaction = () => {
 
     water.visible = byId.get('sailboat').unlocked;
 
-// 海面出現後，隱藏遠海方向的山丘。
-if (typeof horizonHills !== 'undefined') {
-  for (const hill of horizonHills) {
-    hill.visible = !water.visible || hill.position.x > -12;
-  }
-}
+
   }
 
   window.registerWinterDecoration = (id, model) => {

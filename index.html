@@ -555,15 +555,7 @@ function addHorizonHill(x, z, radius, height) {
   hitList.push(hill);
   horizonHills.push(hill);
 }
-if (VB_IS_DEV) {
-  for (const [x, z, radius, height] of mountainLayout) addHorizonHill(x, z, radius, height * 1.18);
-} else {
-  for (let i = 0; i < 16; i++) {
-    const angle = i / 16 * PI * 2 + rnd(-.1, .1);
-    const distance = rnd(88, 112), height = rnd(9, 22);
-    addHorizonHill(Math.cos(angle) * distance, Math.sin(angle) * distance, rnd(14, 24), height);
-  }
-}
+for (const [x, z, radius, height] of mountainLayout) addHorizonHill(x, z, radius, height * 1.18);
 const court=new T3.Group();court.userData.block=1;sc.add(court);hitList.push(court);
 court.add(mkFlat(24,15,.01,0x355c97),mkFlat(18,9,.02,0xe0a176));
 const ln=(x,z,w,d)=>{const m=mkFlat(w,d,.03,0xffffff);m.position.x=x;m.position.z=z;court.add(m)};
@@ -5547,9 +5539,9 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <!-- 第四階段：場邊物件 -->
 <script src="./court-counts.js?v=creator-exclusion"></script>
 <script src="./cat-model.js"></script>
-<script src="./world-items.js?v=cat-ball-panels"></script>
+<script src="./world-items.js?v=coastal-hills"></script>
 <script src="./boat-cabin.js?v=court-blue-355c97"></script>
-<script src="./drift-bottles.js?v=court-counts"></script>
+<script src="./drift-bottles.js?v=coastal-hills"></script>
 <script src="./seabird.js?v=court-counts"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=soft-snow"></script>
