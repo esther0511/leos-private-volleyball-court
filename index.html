@@ -880,7 +880,28 @@ const skyTinyDotTex = (() => {
   return new T3.CanvasTexture(c);
 
 })();
+const sparkleTexture = (() => {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(32, 32);
+  ctx.beginPath();
+  ctx.moveTo(-1, -28);
+  for (let arm = 0; arm < 4; arm++) {
+    ctx.quadraticCurveTo(0, -32, 1, -28);
+    ctx.bezierCurveTo(4, -8, 8, -4, 28, -1);
+    ctx.rotate(Math.PI / 2);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  return new T3.CanvasTexture(canvas);
+})();
+
 const stars = [];
+const moonSightline = new T3.Vector3();
+const starSightline = new T3.Vector3();
+let moonAboveHorizon = false;
 
 for (let i = 0; i < 530; i++) {
 
@@ -890,11 +911,14 @@ for (let i = 0; i < 530; i++) {
     rnd(-1, 1)
   ).normalize().multiplyScalar(185);
 
-  // 保留原本的星星
+  // 星點位置隨機生成。每十顆分配兩顆淡藍、一顆暖黃。
+  const tintSlot = i % 10;
+  const tint = tintSlot < 2 ? 0xa2d2ff : tintSlot === 2 ? 0xfff3b0 : 0xffffff;
+  const sparkle = i < 53;
   const s = new T3.Sprite(
     new T3.SpriteMaterial({
-      color: 0xffffff,
-      map: skyTinyDotTex,
+      color: new T3.Color(tint).lerp(new T3.Color(0xffffff), 0.45),
+      map: sparkle ? sparkleTexture : skyTinyDotTex,
       transparent: true,
       fog: false,
       depthWrite: false
@@ -911,6 +935,7 @@ s.scale.set(baseSize, baseSize, 1);
   s,
   pop: 0,
   ph: rnd(0, 6),
+  recedeNearMoon: i >= 70 && (i - 70) % 6 === 0,
   halo: null,
 
   // 記住星星的原始大小和位置
@@ -1083,6 +1108,7 @@ function skyStep(dt){
   glowV=Lv(4);starV=Lv(5);cloudV=Lv(6);
   const isSun=u>=5&&u<18.5,p=isSun?(u-5)/13.5:(((u<5?u+24:u))-18.5)/10.5,sn=Math.sin(PI*Math.min(1,Math.max(0,p)));
   sun.position.set(-Math.cos(PI*p)*150,sn*110+2,-90);sun.lookAt(0,0,0);sun.visible=sn>.03;
+  moonAboveHorizon = !isSun && sun.visible;
   if(isSun){const [s1,s2,tt]=seg(SC,u);sun.material.color.copy(mixc(s1[1],s2[1],tt))}else sun.material.color.set('#f4f4ff');
   sunL.position.copy(sun.position).normalize().multiplyScalar(40)}
 
@@ -3527,6 +3553,11 @@ for (let i = fallingLeaves.length - 1; i >= 0; i--) {
       q.m.scale.set(q.s.x*Math.max(.01,sc2),q.s.y*Math.max(.01,sc2),q.s.z*Math.max(.01,sc2));q.m.material.opacity=al});
     if(o.p>12){o.parts.forEach((q,k)=>q.m.position.set(k*6-9,q.m.position.y,q.m.position.z))}});
   /* stars */
+  const moonDistance = moonSightline.subVectors(sun.position, cam.position).length();
+  moonSightline.normalize();
+  const moonRadius = Math.atan2(sun.geometry.parameters.radius, moonDistance);
+  const ringInner = Math.cos(1.8 * moonRadius);
+  const ringOuter = Math.cos(2.5 * moonRadius);
  
 stars.forEach(o => {
 
@@ -3539,7 +3570,14 @@ stars.forEach(o => {
   const tw =
     0.75 + 0.25 * Math.sin(clk * 2 + o.ph);
 
- o.s.material.opacity = Math.min(
+  let moonFade = 1;
+  if (moonAboveHorizon && !o.birthdayTarget) {
+    starSightline.subVectors(o.s.position, cam.position).normalize();
+    const alignment = starSightline.dot(moonSightline);
+    const proximity = sm01(c01((alignment - ringOuter) / (ringInner - ringOuter)));
+    moonFade -= proximity * (o.recedeNearMoon ? 1 : 0.15);
+  }
+ o.s.material.opacity = moonFade * Math.min(
    1,
    starV * tw +
    bday.starFlash *
