@@ -470,9 +470,9 @@ document.head.append(boatHudStyle);
     if(!state.sheets.length){hint('背包裡沒有取出的紙張。可以從航海日誌取一頁。');
       tools(content).append(button('打開航海日誌',()=>{tab='journal';render();}));return;}
     for (const [index, sheet] of state.sheets.entries()) {
-      const r=row(`取出的紙張 ${index+1}`,'寫下想讓它帶走的話。');
+      const r=row(`取出的紙張 ${index+1}`);
       const box=el('textarea');box.maxLength=MAX_TEXT;box.value=sheet.text;
-      box.placeholder='想寫給誰，或單純留下什麼……';
+      box.placeholder='寫下想讓大海帶走的話......';
       box.setAttribute('aria-label','紙張文字');
       r.append(box);
       const status = el('p','vb-hint','');
