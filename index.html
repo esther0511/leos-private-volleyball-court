@@ -4217,25 +4217,29 @@ function sfxOutput(ctx) {
 
 // Filtered friction noise in short strokes: slide a letter out, or unroll a note.
 function makePaperSound(ctx, envelope) {
-  const strokes = envelope
-    ? [[0, .28, .83], [.23, .08, .32]]
-    : [[0, .09, .38], [.07, .14, .55], [.18, .27, .73]];
   const rate = ctx.sampleRate;
-  const sound = ctx.createBuffer(1, Math.ceil(rate * (envelope ? .32 : .46)), rate);
+  const duration = envelope ? .58 : .71;
+  const sound = ctx.createBuffer(1, Math.ceil(rate * duration), rate);
   const data = sound.getChannelData(0);
-  const cutoff = envelope ? 1800 : 3200;
-  const smoothing = 1 - Math.exp(-2 * Math.PI * cutoff / rate);
-  for (const [start, duration, volume] of strokes) {
-    let grain = 0, low = 0;
-    const offset = Math.floor(start * rate);
-    const count = Math.floor(duration * rate);
-    for (let i = 0; i < count; i++) {
-      const t = i / rate;
-      grain += smoothing * (2 * Math.random() - 1 - grain);
-      low += .18 * smoothing * (grain - low);
-      const contour = Math.sin(Math.PI * i / count) ** 1.5;
-      const ripple = .72 + .28 * Math.sin(2 * Math.PI * (27 * t + 60 * t * t));
-      data[offset + i] += volume * contour * ripple * (grain - low);
+  let seed = envelope ? 19 : 73, low = 0, high = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate, u = t / duration;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const noise = seed / 2147483648 - 1;
+    // A single drag. The opening of the envelope muffles the leading edge.
+    const cutoff = envelope ? 1050 + 950 * u : 1950 - 1200 * u;
+    high += (1 - Math.exp(-2 * Math.PI * cutoff / rate)) * (noise - high);
+    low += (1 - Math.exp(-2 * Math.PI * 290 / rate)) * (high - low);
+    const stroke = Math.sin(Math.PI * u) ** 1.8;
+    data[i] = (high - low) * stroke * (envelope ? .57 : .34);
+    if (!envelope) {
+      // The curved sheet flexes once as it settles flat.
+      const elapsed = t - .43;
+      if (elapsed >= 0) {
+        const settle = (1 - Math.exp(-elapsed * 480)) * Math.exp(-elapsed * 55);
+        const phase = 2 * Math.PI * (155 * elapsed - 105 * elapsed * elapsed);
+        data[i] += settle * (.11 * Math.sin(phase) + .045 * Math.sin(phase * 2.43));
+      }
     }
   }
   return sound;
