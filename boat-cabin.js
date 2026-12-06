@@ -403,7 +403,7 @@ document.head.append(boatHudStyle);
   function renderJournal() {
     if(!state.log){hint('航海日誌還留在船上。');return;}
     const totalPages = voyagePages.length + state.pageCapacity;
-    hint(`共 ${totalPages} 頁，剩 ${state.pagesRemaining} 頁空白。日誌每頁文字會自動保存在這台裝置。`);
+    hint('日誌每頁文字會自動保存在這台裝置。');
     const bar=tools(content);
     bar.append(button('寫新的一頁',()=>{
       if(state.pagesRemaining<=0)return;
