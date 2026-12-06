@@ -1940,26 +1940,48 @@ window.worldTestMachineStrike = kind => {
   const toyRadius = .14;
   const toy = create('catBall', o => {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 128;
+    canvas.width = 384;
+    canvas.height = 192;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#f9cf23';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    // Three curved navy panels wrap continuously across the UV seam.
-    ctx.fillStyle = '#193e94';
-    for (let x = 0; x < canvas.width; x++) {
-      const angle = x / canvas.width * Math.PI * 2;
-      const center = canvas.height * (.5 + .23 * Math.sin(2 * angle));
-      ctx.fillRect(x, center - 8, 1, 16);
-      const branch = Math.sin(angle - .25);
-      if (Math.abs(branch) < .23) {
-        if (Math.cos(angle - .25) > 0) ctx.fillRect(x, 0, 1, center);
-        else ctx.fillRect(x, center, 1, canvas.height - center);
+    const pixels = ctx.createImageData(canvas.width, canvas.height);
+    const yellow = [250, 204, 28], blue = [25, 56, 139];
+    // Six spherical sections, with alternating panel directions on adjacent faces.
+    // Bow the two interior seams while keeping their ends on the section edges.
+    for (let row = 0; row < canvas.height; row++) {
+      const theta = Math.PI * (row + .5) / canvas.height;
+      const ring = Math.sin(theta), y = Math.cos(theta);
+      for (let col = 0; col < canvas.width; col++) {
+        const phi = 2 * Math.PI * (col + .5) / canvas.width;
+        const x = -ring * Math.cos(phi), z = ring * Math.sin(phi);
+        const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+        let across, along;
+        if (ax >= ay && ax >= az) {
+          across = y / ax;
+          along = z / ax;
+        } else if (ay >= az) {
+          across = z / ay;
+          along = x / ay;
+        } else {
+          across = x / az;
+          along = y / az;
+        }
+        const bend = .36 * (1 - along * along);
+        const stripe = Math.abs(across - bend) - .31;
+        const seam = Math.min(Math.abs(stripe), 1 - Math.max(Math.abs(across), Math.abs(along)));
+        const shade = .79 + .21 * Math.min(1, seam / .027);
+        const blend = Math.max(0, Math.min(1, .5 + stripe / .025));
+        const offset = 4 * (row * canvas.width + col);
+        for (let c = 0; c < 3; c++) {
+          pixels.data[offset + c] = (blue[c] + (yellow[c] - blue[c]) * blend) * shade;
+        }
+        pixels.data[offset + 3] = 255;
       }
     }
+    ctx.putImageData(pixels, 0, 0);
     const mesh = orb(o.art, toyRadius, 0, toyRadius, 0, 0xffffff, 24, 16);
     o.parts.rollAxis = new T3.Vector3();
     mesh.material.map = new T3.CanvasTexture(canvas);
+    mesh.rotation.set(.32, .4, -.24);
     o.parts.ball = mesh;
     clickZone(o, .42, .36, .42, 0, .18, 0, () => o.interact(o));
   });
