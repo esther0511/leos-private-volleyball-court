@@ -4200,7 +4200,7 @@ let lastImpactTime = 0;
 const weatherSoundLevel = 0.9;
 const itemSoundLevels = {
   'cat-meow': .62, 'tree-rustle': .30, 'bottle-splash': .52,
-  'bag-zipper': .384, 'paper-turn': .40, 'glass-fizz': .40, 'champagne-cork': .58,
+  'bag-zipper': .384, 'paper-turn': .40, 'envelope-slide': .68, 'note-unroll': .55, 'glass-fizz': .40, 'champagne-cork': .58,
   'champagne-pour': .17, 'weather-thunder': .40 * weatherSoundLevel, 'rainbow-touch': .19 * weatherSoundLevel
 };
 const itemBuffers = new Map();
@@ -4215,8 +4215,38 @@ function sfxOutput(ctx) {
   return itemOutput;
 }
 
+// Filtered friction noise in short strokes: slide a letter out, or unroll a note.
+function makePaperSound(ctx, envelope) {
+  const strokes = envelope
+    ? [[0, .28, .83], [.23, .08, .32]]
+    : [[0, .09, .38], [.07, .14, .55], [.18, .27, .73]];
+  const rate = ctx.sampleRate;
+  const sound = ctx.createBuffer(1, Math.ceil(rate * (envelope ? .32 : .46)), rate);
+  const data = sound.getChannelData(0);
+  const cutoff = envelope ? 1800 : 3200;
+  const smoothing = 1 - Math.exp(-2 * Math.PI * cutoff / rate);
+  for (const [start, duration, volume] of strokes) {
+    let grain = 0, low = 0;
+    const offset = Math.floor(start * rate);
+    const count = Math.floor(duration * rate);
+    for (let i = 0; i < count; i++) {
+      const t = i / rate;
+      grain += smoothing * (2 * Math.random() - 1 - grain);
+      low += .18 * smoothing * (grain - low);
+      const contour = Math.sin(Math.PI * i / count) ** 1.5;
+      const ripple = .72 + .28 * Math.sin(2 * Math.PI * (27 * t + 60 * t * t));
+      data[offset + i] += volume * contour * ripple * (grain - low);
+    }
+  }
+  return sound;
+}
+
 function loadItemSound(name) {
   if (!itemBuffers.has(name)) {
+    if (name === 'envelope-slide' || name === 'note-unroll') {
+      itemBuffers.set(name, Promise.resolve(makePaperSound(impactAudioCtx, name === 'envelope-slide')));
+      return itemBuffers.get(name);
+    }
     const buffer = fetch('assets/sounds/' + name + '.mp3')
       .then(response => {
         if (!response.ok) throw new Error('Missing sound: ' + name);
@@ -5540,8 +5570,8 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./court-counts.js?v=creator-exclusion"></script>
 <script src="./cat-model.js"></script>
 <script src="./world-items.js?v=coastal-hills"></script>
-<script src="./boat-cabin.js?v=court-blue-355c97"></script>
-<script src="./drift-bottles.js?v=coastal-hills"></script>
+<script src="./boat-cabin.js?v=paper-sounds"></script>
+<script src="./drift-bottles.js?v=paper-sounds"></script>
 <script src="./seabird.js?v=court-counts"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=soft-snow"></script>
