@@ -5,7 +5,7 @@
   const snowCeilings = {snow:.23, heavy:.69, blizzard:1};
   const accumulationSeconds = {snow:240, heavy:180, blizzard:120};
   const version = {value:0};
-  let mode='clear', manual=false, nextWeather=12, nightCheck=18;
+  let mode='clear', manual=false, weatherSlot='', nightCheck=18;
   let snow=0, clouds=0, mist=0, gust=0, auroraTime=0, auroraLight=0;
   let holidayPreview='', previousHoliday=false;
   const mix=(a,b,dt,speed)=>a+(b-a)*(1-Math.exp(-dt*speed));
@@ -356,8 +356,29 @@
     windAudio.gain.gain.setTargetAtTime(gust*.19*weatherSoundLevel,impactAudioCtx.currentTime,.3);
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWind();});
-  function choose(holiday){
-    const r=Math.random();
+  // Use a stable daily forecast so reopening the island cannot reroll it.
+  function forecastRoll(day, channel) {
+    let bits = Math.imul(day, 0x9e3779b1) + Math.imul(channel, 0x85ebca6b);
+    bits = Math.imul(bits ^ (bits >>> 16), 0x21f0aaad);
+    bits = Math.imul(bits ^ (bits >>> 15), 0x735a2d97);
+    return ((bits ^ (bits >>> 15)) >>> 0) / 4294967296;
+  }
+  function forecastAt(now) {
+    const taipeiTime = now + 8 * 3600000;
+    const day = Math.floor(taipeiTime / 86400000);
+    const hour = (taipeiTime % 86400000) / 3600000;
+    const count = forecastRoll(day, 1) < .5 ? 2 : 3;
+    let slot = 0;
+    for (let i = 1; i < count; i++) {
+      const boundary = i * 24 / count + 2 * forecastRoll(day, i + 1) - 1;
+      if (hour >= boundary) slot = i;
+    }
+    const date = new Date(taipeiTime);
+    const month = date.getUTCMonth() + 1, n = date.getUTCDate();
+    return {key:day + '/' + slot, roll:forecastRoll(day, 10 + slot),
+      fogRoll:forecastRoll(day, 20 + slot), holiday:(month===12 && n>=23) || (month===1 && n===1)};
+  }
+  function choose(holiday,r){
     if(holiday)return r<.78?'snow':r<.98?'heavy':'blizzard';
     return r<.50?'clear':r<.73?'cloud':r<.85?'light':r<.92?'medium':r<.96?'snow':r<.98?'heavy':r<.995?'storm':'blizzard';
   }
@@ -387,7 +408,7 @@
   }
   function preview(kind,w){
     if(!VB_IS_DEV)return false;
-    if(kind==='auto'){auroraTime=0;manual=false;holidayPreview='';previousHoliday=false;nextWeather=0;return true;}
+    if(kind==='auto'){auroraTime=0;manual=false;holidayPreview='';previousHoliday=false;weatherSlot='';dateCheck=0;return true;}
     manual=true;holidayPreview='';auroraTime=0;
     if(['aurora','meteor'].includes(kind)){Tm=22;tgt=null;}
     if(kind==='christmas'){version.value=Math.max(.35,version.value);holidayPreview=kind;setMode('snow',w);return true;}
@@ -403,28 +424,29 @@
   function step(dt,w){
     group.visible=true;dateCheck-=dt;
     if(dateCheck<=0){
-      const d=new Date(),m=d.getMonth()+1,n=d.getDate();
-      holiday=(m===12&&n>=23)||(m===1&&n===1);
+      const forecast = forecastAt(Date.now());
+      holiday = forecast.holiday;
+      if (!manual && forecast.key !== weatherSlot && w.remaining <= 0 && w.rainbowTime <= 0) {
+        weatherSlot = forecast.key;
+        setMode(choose(holiday, forecast.roll), w);
+        const hour = Tm % 24;
+        if ((hour < 7 || hour >= 19) && forecast.fogRoll < .10) fogTime = 35;
+      }
       dateCheck=1;
     }
     const festival=VB_IS_DEV && (manual ? !!holidayPreview : holiday);
     showTree(festival);showSnowman(festival);
     if(!manual){
       if(holiday&&!previousHoliday){
-        nextWeather=0;
         if(VB_IS_DEV)version.value=Math.max(.3,version.value);
       }
-      previousHoliday=holiday;nextWeather-=dt;
-      if(nextWeather<=0 && w.remaining<=0 && w.rainbowTime<=0){
-        setMode(choose(holiday),w);nextWeather=rnd(65,130);
-      }
+      previousHoliday=holiday;
     }
     const hour=Tm%24,night=hour<5||hour>=19;
     nightCheck-=dt;fogTime=Math.max(0,fogTime-dt);
     if(nightCheck<=0){
       nightCheck=rnd(25,50);
       if(!manual){
-        if((night||hour<7)&&Math.random()<.10)fogTime=35;
         if(VB_IS_DEV && night && snowRates[mode] && Math.random()<.035)triggerSky('aurora');
         if(night && mode==='clear' && !fogTime && w.strength<.02 && Math.random()<.2)
           triggerSky('meteor');
@@ -471,22 +493,23 @@
     updateWind();
   }
   function snapshot() {
-    return {mode, manual, nextWeather, nightCheck, snow, clouds, mist, gust,
+    return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
       auroraTime, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
   }
 
   function restore(state) {
     if (!state || !['clear','cloud','snow','heavy','blizzard','mist','light','medium','storm'].includes(state.mode)) return;
-    const numeric = ['nextWeather','nightCheck','snow','clouds','mist','gust','auroraTime','auroraLight','fogTime','cover'];
+    const numeric = ['nightCheck','snow','clouds','mist','gust','auroraTime','auroraLight','fogTime','cover'];
     if (!numeric.every(key => Number.isFinite(state[key]))) return;
-    ({mode,nextWeather,nightCheck,snow,clouds,mist,gust,auroraTime,auroraLight,fogTime} = state);
+    weatherSlot = typeof state.weatherSlot === 'string' ? state.weatherSlot : '';
+    ({mode,nightCheck,snow,clouds,mist,gust,auroraTime,auroraLight,fogTime} = state);
     version.value = Math.max(0, Math.min(1, state.cover));
     manual = VB_IS_DEV && state.manual === true;
     holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
     previousHoliday = state.previousHoliday === true;
   }
   window.islandSeason={snapshot,restore,step,preview,bounce,paw,get overcast(){return clouds;},
-    interactiveRain(){mode='clear';nextWeather=50;},
+    interactiveRain(){mode='clear';},
     pause(){group.visible=false;stopWind();sc.fog.near=70;sc.fog.far=230;}
   };
 })();
