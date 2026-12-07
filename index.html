@@ -715,7 +715,7 @@ g.userData.act = () => {
 
   // 樹葉飄落
   dropLeaves(o);
-  if (VB_IS_DEV) window.islandSeason?.shakeTree?.(o);
+  window.islandSeason?.shakeTree?.(o);
 
   // 播放樹葉沙沙聲
   playTreeRustle();
