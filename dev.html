@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="layout">
-  <iframe id="preview" src="./index.html?vbDev=1&amp;v=fixed-hills-b2a2b1f" title="排球場開發版預覽"></iframe>
+  <iframe id="preview" src="./index.html?vbDev=1&amp;v=aurora-curtains" title="排球場開發版預覽"></iframe>
   <aside>
     <div class="sidebar">
     
@@ -253,9 +253,11 @@
       firstDaySynced = true;
       try {
         showDay(g);
-        if (new URLSearchParams(location.search).get('weather') === 'rainbow') {
-          document.querySelector('#seasonChoice').value = 'rainbow';
-          previewWeather('rainbow', '雨後彩虹');
+        const effect = new URLSearchParams(location.search).get('weather');
+        if (effect === 'rainbow' || effect === 'aurora') {
+          const choice = document.querySelector('#seasonChoice');
+          choice.value = effect;
+          previewWeather(effect, choice.selectedOptions[0].text);
         }
       }
       catch (e) { report('天數同步失敗，請檢查瀏覽器控制台。', 'error'); }
