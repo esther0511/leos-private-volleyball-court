@@ -283,36 +283,31 @@
   const aurora = new T3.Group();
   if (VB_IS_DEV) {
     const strip = new T3.PlaneGeometry(1, 1, 144, 8);
-    for (let layer = 0; layer < 2; layer++) {
+    for (let panel = 0; panel < 6; panel++) {
+      const sector = Math.floor(panel / 2), layer = panel % 2;
       const curtain = new T3.Mesh(strip, new T3.ShaderMaterial({
-        uniforms:{time:skyTime, alpha:skyAlpha, wrapSky, layer:{value:layer}},
+        uniforms:{time:skyTime, alpha:skyAlpha, wrapSky, sector:{value:sector}, layer:{value:layer}},
         transparent:true, depthWrite:false, side:T3.DoubleSide, blending:T3.AdditiveBlending,
         vertexShader:`varying vec2 v;
-          uniform float time, layer, wrapSky;
+          uniform float time, layer, wrapSky, sector;
           void main() {
             v = uv;
-            float x = uv.x, t = time * .055;
+            float x = uv.x, t = time * .055 + sector * 1.7;
             float fold = sin(x * 11.0 + t + layer * 1.9);
             float bearing = (x - .5) * (2.85 - .6 * layer) + .19 * fold - .18 * layer;
             float foot = .14 + .088 * sin(x * 7.6 - t * .55 + layer)
                          + .035 * fold + .085 * layer;
             float height = .27 + .095 * sin(x * 12.0 + layer + t * .38) + .06 * fold;
-            if (wrapSky > .5) {
-              float a = x * 6.283185307;
-              fold = sin(3.0*a + t + layer*1.9);
-              bearing = a + .13*fold + .28*layer;
-              foot = .20 + .09*sin(a - t*.32) + .055*fold + .09*layer;
-              height = .42 + .11*sin(2.0*a + t*.38 + layer) + .08*fold;
-            }
+            bearing += sector * 2.094395102;
             float elevation = foot + height * uv.y;
             bearing += .09 * uv.y * fold;
             vec3 direction = vec3(sin(bearing)*cos(elevation), sin(elevation), -cos(bearing)*cos(elevation));
             gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + 340.0 * direction, 1.0);
           }`,
         fragmentShader:`varying vec2 v;
-          uniform float time, alpha, layer, wrapSky;
+          uniform float time, alpha, layer, wrapSky, sector;
           void main() {
-            float y = v.y, x = v.x, t = time * .055;
+            float y = v.y, x = v.x, t = time * .055 + sector * 1.7;
             float ends = smoothstep(0., .18, x) * (1. - smoothstep(.78, 1., x));
             float lower = smoothstep(0., .095, y);
             float falloff = exp(-3.7 * y) * (1. - smoothstep(.55, 1., y));
@@ -320,16 +315,15 @@
             float fibers = .85 + .10 * sin(phase) + .05 * sin(1.63 * phase);
             float folds = .70 + .30 * sin(12. * x + layer * 1.9 + t);
             float hue = clamp(.10 + .60 * y + .24 * sin(x * 8. + t) + .15 * layer, 0., 1.);
-            if (wrapSky > .5) {
-              float a = x * 6.283185307;
-              float crest = sin(a + .47*sin(3.*a + t*.3) - t*.24 + 1.7*layer);
-              ends = .20 + .80*smoothstep(-.85, .75, crest);
-              phase = 42.*a + 2.4*sin(5.*a + t) + .8*y + layer;
-              fibers = .85 + .10*sin(phase) + .05*sin(2.*phase);
-              folds = .74 + .26*sin(3.*a + layer*1.9 + t);
-              hue = clamp(.10 + .60*y + .24*sin(2.*a + t) + .15*layer, 0., 1.);
-            }
             vec3 color = mix(vec3(.21,.96,.69), vec3(.55,.45,.94), hue);
+            if (wrapSky > .5) {
+              float angle = (x - .5) * (2.85 - .6 * layer) + sector * 2.094395102;
+              float ice = smoothstep(.42, .95, cos(angle * 2. + .45*sin(t*.3))) * .48;
+              float rose = smoothstep(.68, .98, sin(angle - .6 + .18*sin(t*.4)))
+                         * smoothstep(.08, .52, y + .12*layer) * .63;
+              color = mix(color, vec3(.49,.84,1.), ice);
+              color = mix(color, vec3(.95,.63,.81), rose);
+            }
             gl_FragColor = vec4(color, alpha * ends * lower * falloff * fibers * folds * mix(.90,.40,layer));
           }`
       }));
@@ -527,6 +521,9 @@
     auroraTime=Math.max(0,auroraTime-dt);
     auroraLight=mix(auroraLight,night && snow>.05 ? .76*T3.MathUtils.smoothstep(auroraTime,0,7) : 0,dt,.27);
     aurora.visible=auroraLight>.005;
+    if (aurora.visible) {
+      for (let i=2; i<aurora.children.length; i++) aurora.children[i].visible = wrapSky.value === 1;
+    }
     skyTime.value=clk;skyAlpha.value=auroraLight;
     for(const mesh of tracks)if(mesh.visible){
       mesh.userData.life-=dt;mesh.material.opacity=Math.min(1,mesh.userData.life/3,version.value*2)*.6;
