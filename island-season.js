@@ -90,6 +90,48 @@
     crowns.forEach(mesh => {mesh.visible = cover > 0;});
   }
 
+  // Shed clumps from the visible hem, then let them slide off the crown.
+  const fallingTreeSnow = [];
+  let clumpGeometry;
+  function shakeTree(tree) {
+    const crown = crowns[trees.indexOf(tree)];
+    if (!crown?.visible) return;
+    const rim = cap.attributes.position;
+    const center = crown.getWorldPosition(new T3.Vector3());
+    const count = 3 + Math.round(7 * Math.sqrt(previousSnow));
+    clumpGeometry ||= new T3.IcosahedronGeometry(1, 1);
+    for (let i=0; i<count && fallingTreeSnow.length<60; i++) {
+      const vertex = 7*25 + Math.floor(rnd(0,24));
+      const mesh = new T3.Mesh(clumpGeometry, ice);
+      mesh.raycast = () => {};
+      mesh.position.fromBufferAttribute(rim, vertex);
+      crown.localToWorld(mesh.position);
+      const direction = Math.atan2(mesh.position.z-center.z, mesh.position.x-center.x);
+      const speed = rnd(.8,1.5);
+      const size = rnd(.045,.085) * (.8 + .5*Math.sqrt(previousSnow));
+      mesh.scale.set(size*1.3,size*.8,size);
+      group.add(mesh);
+      fallingTreeSnow.push({mesh, center, vx:Math.cos(direction)*speed,
+        vz:Math.sin(direction)*speed, vy:rnd(.25,.65), radius:mesh.position.distanceTo(center)});
+    }
+  }
+  function stepTreeSnow(dt) {
+    for (let i=fallingTreeSnow.length-1; i>=0; i--) {
+      const clump = fallingTreeSnow[i], p = clump.mesh.position;
+      clump.vy -= 4.6*dt;
+      p.x += clump.vx*dt;
+      p.z += clump.vz*dt;
+      p.y += clump.vy*dt;
+      const surface = clump.radius**2 - (p.x-clump.center.x)**2 - (p.z-clump.center.z)**2;
+      if (surface>0) p.y = Math.max(p.y, clump.center.y + Math.sqrt(surface));
+      clump.mesh.rotation.z += clump.vx*dt;
+      if (p.y <= .06) {
+        group.remove(clump.mesh);
+        fallingTreeSnow.splice(i,1);
+      }
+    }
+  }
+
   // The seven edges match each mountain's cone; the snowline alternates in height.
   horizonHills.forEach((hill, index) => {
     const {height, radius, radialSegments:n} = hill.geometry.parameters;
@@ -511,6 +553,7 @@
     if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt * ceiling / accumulationSeconds[mode] * Math.min(1, snow / snowRates[mode]));
     else if(!ceiling) version.value=Math.max(0,version.value-dt*.004);
     updateSnowForms();
+    stepTreeSnow(dt);
     if(sea)sea.material.opacity=seaOpacity+(1-seaOpacity)*Math.min(1,version.value*8);
     const daylight=T3.MathUtils.smoothstep(hour,4.5,7)*(1-T3.MathUtils.smoothstep(hour,17,19.5));
     moonFill.value=1-daylight;
@@ -553,7 +596,7 @@
     holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
     previousHoliday = state.previousHoliday === true;
   }
-  window.islandSeason={snapshot,restore,step,preview,bounce,paw,get overcast(){return clouds;},
+  window.islandSeason={snapshot,restore,step,preview,bounce,paw,shakeTree,get overcast(){return clouds;},
     interactiveRain(){mode='clear';},
     pause(){group.visible=false;stopWind();sc.fog.near=70;sc.fog.far=230;}
   };
