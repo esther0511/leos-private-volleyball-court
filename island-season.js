@@ -73,24 +73,33 @@
   }
 
   // A shared cap follows the sphere at every depth, including the scalloped hem.
-  const cap = new T3.SphereGeometry(1, 24, 7, 0, 2*Math.PI, 0, Math.PI/2);
+  const crownSegments = 72, crownRows = 7;
+  const cap = new T3.SphereGeometry(1, crownSegments, crownRows, 0, 2*Math.PI, 0, Math.PI/2);
   const crowns = trees.map(({g}) => snowMesh(g.children[1], cap));
-  function shapeCrowns(cover) {
-    const pos = cap.attributes.position;
-    for (let j=0; j<=7; j++) for (let i=0; i<=24; i++) {
-      const a = i*Math.PI/12;
-      const angle = j/7 * Math.sqrt(cover) * (1.48 + .145*Math.cos(3*a) + .065*Math.sin(5*a));
-      const radius = 1.215 + cover*(.12-.065*(j/7)**4);
-      pos.setXYZ(j*25+i, -radius*Math.cos(a)*Math.sin(angle),
-        radius*Math.cos(angle), radius*Math.sin(a)*Math.sin(angle));
+  const crownPoint = new T3.Vector3();
+  function pointOnCap(column, depth, cover) {
+    const a = column*2*Math.PI/crownSegments;
+    const angle = depth*Math.sqrt(cover)*(1.48 + .145*Math.cos(3*a) + .065*Math.sin(5*a));
+    const r = 1.215 + cover*(.12-.065*depth**4);
+    return crownPoint.set(-r*Math.cos(a)*Math.sin(angle), r*Math.cos(angle), r*Math.sin(a)*Math.sin(angle));
+  }
+  function shapeCap(geometry, cover, hem) {
+    const pos = geometry.attributes.position;
+    for (let j=0;j<=crownRows;j++) for (let i=0;i<=crownSegments;i++) {
+      const col=i%crownSegments;
+      const p=pointOnCap(col,j/crownRows*(hem ? hem[col] : 1),cover);
+      pos.setXYZ(j*(crownSegments+1)+i,p.x,p.y,p.z);
     }
-    pos.needsUpdate = true;
-    cap.computeVertexNormals();
-    cap.computeBoundingSphere();
+    pos.needsUpdate=true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+  }
+  function shapeCrowns(cover) {
+    shapeCap(cap,cover);
+    for (const [crown,state] of shedCaps) shapeCap(crown.geometry,cover,state.hem);
     crowns.forEach(mesh => {mesh.visible = cover > 0;});
   }
 
-  // Remove actual triangles from each shaken cap; the falling slab uses those same faces.
   const shedCaps = new Map();
   const fallingTreeSnow = [];
   function resetShedCap(crown) {
@@ -98,9 +107,8 @@
     crown.geometry = cap;
     shedCaps.delete(crown);
   }
-  function makeSnowSlab(faces) {
+  function makeSnowSlab(faces, surface) {
     const vertices = [], indices = [], lookup = new Map(), edges = new Map();
-    const surface = cap.attributes.position;
     function vertex(id) {
       if (lookup.has(id)) return lookup.get(id);
       const n = vertices.length / 3;
@@ -129,30 +137,39 @@
     const crown = crowns[trees.indexOf(tree)];
     if (!crown?.visible || fallingTreeSnow.some(piece=>piece.crown===crown)) return;
     const view = crown.worldToLocal(cam.getWorldPosition(new T3.Vector3()));
-    const facing = Math.round(Math.atan2(view.z,-view.x)*12/Math.PI);
-    const source = crown.geometry.index.array;
-    // First shake sheds the near lip; later shakes can only shed remaining snow.
-    for (const offset of [0,6,-6,12]) {
-      const faces=[], remaining=[];
-      for (let i=0;i<source.length;i+=3) {
-        const a=source[i], b=source[i+1], c=source[i+2];
-        const col=Math.min(a%25,b%25,c%25);
-        const distance=Math.abs(wrap(col+.5-facing-offset+12,24)-12);
-        const row=Math.floor(Math.min(a,b,c)/25);
-        const take=distance<3.5 && row>=2+Math.floor(distance*.85);
-        (take?faces:remaining).push(a,b,c);
+    const facing = Math.round(Math.atan2(view.z,-view.x)*crownSegments/(2*Math.PI));
+    const state=shedCaps.get(crown) || {hem:new Float32Array(crownSegments).fill(1),refill:0};
+    const halfWidth=10, rows=4;
+    for (const offset of [0,18,-18,36]) {
+      const center=facing+offset;
+      const column=k=>wrap(center+k,crownSegments);
+      if (state.hem[column(0)] < .98) continue;
+      const points=[], faces=[], grid=[];
+      for (let k=-halfWidth;k<=halfWidth;k++) {
+        const col=column(k), outer=state.hem[col];
+        // Both meshes meet along this continuous arc, tangent to the original lip at each end.
+        const depth=.65*(.5+.5*Math.cos(Math.PI*k/halfWidth));
+        const inner=outer*(1-depth);
+        const row=[];
+        for (let j=0;j<=rows;j++) {
+          if (Math.abs(k)===halfWidth && j>0) {row.push(row[0]);continue;}
+          const p=pointOnCap(col,inner+(outer-inner)*j/rows,previousSnow);
+          row.push(points.length/3);
+          points.push(p.x,p.y,p.z);
+        }
+        grid.push(row);
+        state.hem[col]=inner;
       }
-      if (faces.length<12) continue;
-      if (crown.geometry===cap) {
-        const skin=new T3.BufferGeometry();
-        skin.setAttribute('position',cap.attributes.position);
-        skin.setAttribute('normal',cap.attributes.normal);
-        skin.boundingSphere=new T3.Sphere(new T3.Vector3(),1.4);
-        crown.geometry=skin;
+      for(let i=0;i<grid.length-1;i++) for(let j=0;j<rows;j++) {
+        const a=grid[i][j], b=grid[i][j+1], c=grid[i+1][j], d=grid[i+1][j+1];
+        if(a!==b) faces.push(a,b,c);
+        if(c!==d) faces.push(c,b,d);
       }
-      crown.geometry.setIndex(remaining);
-      shedCaps.set(crown,0);
-      const slab=new T3.Mesh(makeSnowSlab(faces),ice);
+      if (crown.geometry===cap) crown.geometry=cap.clone();
+      shapeCap(crown.geometry,previousSnow,state.hem);
+      state.refill=0;
+      shedCaps.set(crown,state);
+      const slab=new T3.Mesh(makeSnowSlab(faces,new T3.Float32BufferAttribute(points,3)),ice);
       slab.raycast=()=>{};
       const middle=slab.geometry.boundingSphere.center.clone();
       slab.geometry.translate(-middle.x,-middle.y,-middle.z);
@@ -312,10 +329,9 @@
   function updateSnowForms() {
     const cover=Math.round(version.value*120)/120;
     if(cover===previousSnow)return;
-    for (const [crown,refill] of shedCaps) {
-      const fresh=refill+Math.max(0,cover-previousSnow);
-      if (cover===0 || fresh>=.09) resetShedCap(crown);
-      else shedCaps.set(crown,fresh);
+    for (const [crown,state] of shedCaps) {
+      state.refill+=Math.max(0,cover-previousSnow);
+      if (cover===0 || state.refill>=.09) resetShedCap(crown);
     }
     previousSnow=cover;
     shapeCrowns(cover);
