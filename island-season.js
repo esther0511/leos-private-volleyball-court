@@ -278,21 +278,51 @@
   const showSnowman=registerWinterDecoration('snowman',snowman);
   coat(festive,.09);
 
-  // A translucent curtain in the northern sky, lit independently of the sun.
-  const ribbonGeo=new T3.PlaneGeometry(150,28,96,5);
-  const ribbon=new T3.Mesh(ribbonGeo,new T3.ShaderMaterial({
-    uniforms:{time:{value:0},alpha:{value:0}},transparent:true,depthWrite:false,side:T3.DoubleSide,
-    vertexShader:`varying vec2 v;uniform float time;void main(){v=uv;vec3 p=position;
-      p.y*=.94+.23*sin(v.x*13.+time*.11)+.16*sin(v.x*31.-time*.09)+.09*cos(v.x*49.);
-      p.y+=5.*sin(uv.x*9.+time*.15)+2.*sin(uv.x*18.-time*.09);
-      p.z+=12.*sin(uv.x*7.+time*.12);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
-    fragmentShader:`varying vec2 v;uniform float time,alpha;void main(){
-      float fade=sin(v.x*3.14159)*sin(v.y*3.14159);
-      vec3 c=mix(vec3(.21,.96,.69),vec3(.55,.45,.94),.5+.5*sin(v.x*8.+time*.1));
-      gl_FragColor=vec4(c,alpha*fade*(.5+.22*sin(v.x*83.+time*.2)));}`
-  }));
-  ribbon.visible=false;
-  group.add(ribbon);
+  // Two folds on a distant northern arc. Their bearings stay fixed when the camera pans.
+  const skyTime = {value:0}, skyAlpha = {value:0};
+  const aurora = new T3.Group();
+  if (VB_IS_DEV) {
+    const strip = new T3.PlaneGeometry(1, 1, 144, 8);
+    for (let layer = 0; layer < 2; layer++) {
+      const curtain = new T3.Mesh(strip, new T3.ShaderMaterial({
+        uniforms:{time:skyTime, alpha:skyAlpha, layer:{value:layer}},
+        transparent:true, depthWrite:false, side:T3.DoubleSide, blending:T3.AdditiveBlending,
+        vertexShader:`varying vec2 v;
+          uniform float time, layer;
+          void main() {
+            v = uv;
+            float x = uv.x, t = time * .055;
+            float fold = sin(x * 11.0 + t + layer * 1.9);
+            float bearing = (x - .5) * (2.85 - .6 * layer) + .19 * fold - .18 * layer;
+            float foot = .14 + .088 * sin(x * 7.6 - t * .55 + layer)
+                         + .035 * fold + .085 * layer;
+            float height = .27 + .095 * sin(x * 12.0 + layer + t * .38) + .06 * fold;
+            float elevation = foot + height * uv.y;
+            bearing += .09 * uv.y * fold;
+            vec3 direction = vec3(sin(bearing)*cos(elevation), sin(elevation), -cos(bearing)*cos(elevation));
+            gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + 340.0 * direction, 1.0);
+          }`,
+        fragmentShader:`varying vec2 v;
+          uniform float time, alpha, layer;
+          void main() {
+            float y = v.y, x = v.x, t = time * .055;
+            float ends = smoothstep(0., .18, x) * (1. - smoothstep(.78, 1., x));
+            float lower = smoothstep(0., .095, y);
+            float falloff = exp(-3.7 * y) * (1. - smoothstep(.55, 1., y));
+            float phase = x * 98. + 2.4 * sin(16. * x + t) + .8 * y + layer;
+            float fibers = .85 + .10 * sin(phase) + .05 * sin(1.63 * phase);
+            float folds = .70 + .30 * sin(12. * x + layer * 1.9 + t);
+            float hue = clamp(.10 + .60 * y + .24 * sin(x * 8. + t) + .15 * layer, 0., 1.);
+            vec3 color = mix(vec3(.21,.96,.69), vec3(.55,.45,.94), hue);
+            gl_FragColor = vec4(color, alpha * ends * lower * falloff * fibers * folds * mix(.90,.40,layer));
+          }`
+      }));
+      curtain.frustumCulled = false; // The shader places the strip on the sky.
+      curtain.renderOrder = -3 + layer;
+      aurora.add(curtain);
+    }
+    group.add(aurora);
+  }
   // Reuse bounded slots for paw prints and impact powder.
   const pawCanvas=document.createElement('canvas');pawCanvas.width=pawCanvas.height=32;
   const ink=pawCanvas.getContext('2d');ink.fillStyle='#72869a';
@@ -475,9 +505,9 @@
     windX+=dt*(.8+gust*7)*Math.cos(direction);windZ+=dt*(.8+gust*7)*Math.sin(direction);
     fall+=dt*(1.4+snow*1.2);dots.update(fall,windX,windZ);crystals.update(fall,windX,windZ);
     auroraTime=Math.max(0,auroraTime-dt);
-    auroraLight=mix(auroraLight,night&&auroraTime>0&&snow>.05?.76:0,dt,.45);
-    ribbon.visible=auroraLight>.01;ribbon.position.set(cam.position.x,cam.position.y+28,cam.position.z-85);
-    ribbon.material.uniforms.time.value=clk;ribbon.material.uniforms.alpha.value=auroraLight;
+    auroraLight=mix(auroraLight,night && snow>.05 ? .76*T3.MathUtils.smoothstep(auroraTime,0,7) : 0,dt,.27);
+    aurora.visible=auroraLight>.005;
+    skyTime.value=clk;skyAlpha.value=auroraLight;
     for(const mesh of tracks)if(mesh.visible){
       mesh.userData.life-=dt;mesh.material.opacity=Math.min(1,mesh.userData.life/3,version.value*2)*.6;
       mesh.visible=mesh.userData.life>0 && version.value>.02;
