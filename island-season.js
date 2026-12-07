@@ -281,7 +281,7 @@
   // Two folds on a distant northern arc. Their bearings stay fixed when the camera pans.
   const skyTime = {value:0}, skyAlpha = {value:0};
   const aurora = new T3.Group();
-  if (VB_IS_DEV) {
+  {
     const strip = new T3.PlaneGeometry(1, 1, 144, 8);
     for (let panel = 0; panel < 6; panel++) {
       const sector = Math.floor(panel / 2), layer = panel % 2;
@@ -322,6 +322,10 @@
                        * smoothstep(.08, .52, y + .12*layer) * .63;
             color = mix(color, vec3(.49,.84,1.), ice);
             color = mix(color, vec3(.95,.63,.81), rose);
+            float indigo = (1. - smoothstep(.43, .68, folds)) * smoothstep(.05, .28, y);
+            float violet = smoothstep(.40, .88, hue) * smoothstep(.12, .42, y);
+            color = mix(color, vec3(.28,.29,.82), .32 * indigo);
+            color = mix(color, vec3(.66,.34,.91), .30 * violet * (1. - rose));
             gl_FragColor = vec4(color, alpha * ends * lower * falloff * fibers * folds * mix(.90,.40,layer));
           }`
       }));
@@ -488,7 +492,7 @@
     if(nightCheck<=0){
       nightCheck=rnd(25,50);
       if(!manual){
-        if(VB_IS_DEV && night && snowRates[mode] && Math.random()<.035)triggerSky('aurora');
+        if(night && snowRates[mode] && Math.random()<.035)triggerSky('aurora');
         if(night && mode==='clear' && !fogTime && w.strength<.02 && Math.random()<.2)
           triggerSky('meteor');
       }
