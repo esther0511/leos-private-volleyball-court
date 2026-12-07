@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="layout">
-  <iframe id="preview" src="./index.html?vbDev=1&amp;v=aurora-curtains" title="排球場開發版預覽"></iframe>
+  <iframe id="preview" src="./index.html?vbDev=1&amp;v=aurora-surround" title="排球場開發版預覽"></iframe>
   <aside>
     <div class="sidebar">
     
@@ -125,6 +125,7 @@
     <option value="mist">薄霧／海霧</option>
     <option value="meteor">夜空流星</option>
     <option value="aurora">雪夜極光</option>
+    <option value="aurora-wrap">雪夜極光（環繞）</option>
     <option value="christmas">聖誕雪景</option>
     <option value="auto">恢復自然天氣</option>
   </select>
@@ -254,7 +255,7 @@
       try {
         showDay(g);
         const effect = new URLSearchParams(location.search).get('weather');
-        if (effect === 'rainbow' || effect === 'aurora') {
+        if (['rainbow','aurora','aurora-wrap'].includes(effect)) {
           const choice = document.querySelector('#seasonChoice');
           choice.value = effect;
           previewWeather(effect, choice.selectedOptions[0].text);
