@@ -279,16 +279,16 @@
   coat(festive,.09);
 
   // Two folds on a distant northern arc. Their bearings stay fixed when the camera pans.
-  const skyTime = {value:0}, skyAlpha = {value:0};
+  const skyTime = {value:0}, skyAlpha = {value:0}, wrapSky = {value:0};
   const aurora = new T3.Group();
   if (VB_IS_DEV) {
     const strip = new T3.PlaneGeometry(1, 1, 144, 8);
     for (let layer = 0; layer < 2; layer++) {
       const curtain = new T3.Mesh(strip, new T3.ShaderMaterial({
-        uniforms:{time:skyTime, alpha:skyAlpha, layer:{value:layer}},
+        uniforms:{time:skyTime, alpha:skyAlpha, wrapSky, layer:{value:layer}},
         transparent:true, depthWrite:false, side:T3.DoubleSide, blending:T3.AdditiveBlending,
         vertexShader:`varying vec2 v;
-          uniform float time, layer;
+          uniform float time, layer, wrapSky;
           void main() {
             v = uv;
             float x = uv.x, t = time * .055;
@@ -297,13 +297,20 @@
             float foot = .14 + .088 * sin(x * 7.6 - t * .55 + layer)
                          + .035 * fold + .085 * layer;
             float height = .27 + .095 * sin(x * 12.0 + layer + t * .38) + .06 * fold;
+            if (wrapSky > .5) {
+              float a = x * 6.283185307;
+              fold = sin(3.0*a + t + layer*1.9);
+              bearing = a + .13*fold + .28*layer;
+              foot = .20 + .09*sin(a - t*.32) + .055*fold + .09*layer;
+              height = .42 + .11*sin(2.0*a + t*.38 + layer) + .08*fold;
+            }
             float elevation = foot + height * uv.y;
             bearing += .09 * uv.y * fold;
             vec3 direction = vec3(sin(bearing)*cos(elevation), sin(elevation), -cos(bearing)*cos(elevation));
             gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + 340.0 * direction, 1.0);
           }`,
         fragmentShader:`varying vec2 v;
-          uniform float time, alpha, layer;
+          uniform float time, alpha, layer, wrapSky;
           void main() {
             float y = v.y, x = v.x, t = time * .055;
             float ends = smoothstep(0., .18, x) * (1. - smoothstep(.78, 1., x));
@@ -313,6 +320,15 @@
             float fibers = .85 + .10 * sin(phase) + .05 * sin(1.63 * phase);
             float folds = .70 + .30 * sin(12. * x + layer * 1.9 + t);
             float hue = clamp(.10 + .60 * y + .24 * sin(x * 8. + t) + .15 * layer, 0., 1.);
+            if (wrapSky > .5) {
+              float a = x * 6.283185307;
+              float crest = sin(a + .47*sin(3.*a + t*.3) - t*.24 + 1.7*layer);
+              ends = .20 + .80*smoothstep(-.85, .75, crest);
+              phase = 42.*a + 2.4*sin(5.*a + t) + .8*y + layer;
+              fibers = .85 + .10*sin(phase) + .05*sin(2.*phase);
+              folds = .74 + .26*sin(3.*a + layer*1.9 + t);
+              hue = clamp(.10 + .60*y + .24*sin(2.*a + t) + .15*layer, 0., 1.);
+            }
             vec3 color = mix(vec3(.21,.96,.69), vec3(.55,.45,.94), hue);
             gl_FragColor = vec4(color, alpha * ends * lower * falloff * fibers * folds * mix(.90,.40,layer));
           }`
@@ -430,7 +446,11 @@
   const meteorVelocity=new T3.Vector3();
   let meteorAge=1;
   function triggerSky(kind){
-    if(kind==='aurora'){auroraTime=48;return;}
+    if(kind==='aurora' || kind==='aurora-wrap'){
+      wrapSky.value = kind==='aurora-wrap' ? 1 : 0;
+      auroraTime=48;
+      return;
+    }
     meteorAge=0;
     streak.position.set(rnd(-9,-5),rnd(4,8),-29).applyMatrix4(cam.matrixWorld);
     streak.quaternion.copy(cam.quaternion);
@@ -440,10 +460,10 @@
     if(!VB_IS_DEV)return false;
     if(kind==='auto'){auroraTime=0;manual=false;holidayPreview='';previousHoliday=false;weatherSlot='';dateCheck=0;return true;}
     manual=true;holidayPreview='';auroraTime=0;
-    if(['aurora','meteor'].includes(kind)){Tm=22;tgt=null;}
     if(kind==='christmas'){version.value=Math.max(.35,version.value);holidayPreview=kind;setMode('snow',w);return true;}
-    if(['meteor','aurora'].includes(kind)){
-      setMode(kind==='aurora'?'snow':'clear',w);triggerSky(kind);return true;
+    if(['meteor','aurora','aurora-wrap'].includes(kind)){
+      Tm=22;tgt=null;
+      setMode(kind==='meteor'?'clear':'snow',w);triggerSky(kind);return true;
     }
     auroraTime=0;
     if(kind==='blizzard')prepareItemAudio();
@@ -524,7 +544,7 @@
   }
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
-      auroraTime, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
+      auroraTime, auroraLight, wrapSky:wrapSky.value, holidayPreview, previousHoliday, fogTime, cover:version.value};
   }
 
   function restore(state) {
@@ -533,6 +553,7 @@
     if (!numeric.every(key => Number.isFinite(state[key]))) return;
     weatherSlot = typeof state.weatherSlot === 'string' ? state.weatherSlot : '';
     ({mode,nightCheck,snow,clouds,mist,gust,auroraTime,auroraLight,fogTime} = state);
+    wrapSky.value = VB_IS_DEV && state.wrapSky === 1 ? 1 : 0;
     version.value = Math.max(0, Math.min(1, state.cover));
     manual = VB_IS_DEV && state.manual === true;
     holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
