@@ -90,51 +90,103 @@
     crowns.forEach(mesh => {mesh.visible = cover > 0;});
   }
 
-  // Slide on the moving crown first, then release along the surface tangent.
+  // Remove actual triangles from each shaken cap; the falling slab uses those same faces.
+  const shedCaps = new Map();
   const fallingTreeSnow = [];
-  let clumpGeometry;
+  function resetShedCap(crown) {
+    crown.geometry.dispose();
+    crown.geometry = cap;
+    shedCaps.delete(crown);
+  }
+  function makeSnowSlab(faces) {
+    const vertices = [], indices = [], lookup = new Map(), edges = new Map();
+    const surface = cap.attributes.position;
+    function vertex(id) {
+      if (lookup.has(id)) return lookup.get(id);
+      const n = vertices.length / 3;
+      const x=surface.getX(id), y=surface.getY(id), z=surface.getZ(id);
+      vertices.push(x,y,z,x*.976,y*.976,z*.976);
+      lookup.set(id,n);
+      return n;
+    }
+    for (let i=0;i<faces.length;i+=3) {
+      const [a,b,c]=faces.slice(i,i+3).map(vertex);
+      indices.push(a,b,c,c+1,b+1,a+1);
+      for (const [u,v] of [[a,b],[b,c],[c,a]]) {
+        const key=Math.min(u,v)+','+Math.max(u,v);
+        if (edges.has(key)) edges.delete(key); else edges.set(key,[u,v]);
+      }
+    }
+    for (const [u,v] of edges.values()) indices.push(v,u,u+1,v,u+1,v+1);
+    const geo=new T3.BufferGeometry();
+    geo.setAttribute('position',new T3.Float32BufferAttribute(vertices,3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return geo;
+  }
   function shakeTree(tree) {
     const crown = crowns[trees.indexOf(tree)];
-    if (!crown?.visible) return;
-    const count = 3 + Math.round(7 * Math.sqrt(previousSnow));
-    clumpGeometry ||= new T3.IcosahedronGeometry(1, 1);
-    for (let i=0; i<count && fallingTreeSnow.length<60; i++) {
-      const mesh = new T3.Mesh(clumpGeometry, ice);
-      mesh.raycast = () => {};
-      const size = rnd(.052,.098) * (.8 + .5*Math.sqrt(previousSnow));
-      mesh.scale.set(size*1.3,size*.8,size);
-      crown.add(mesh);
-      const azimuth = rnd(0,2*Math.PI);
-      const clump = {mesh, crown, dx:Math.cos(azimuth), dz:Math.sin(azimuth),
-        angle:rnd(.16,.55)*Math.sqrt(previousSnow), speed:rnd(.60,.95),
-        radius:1.215 + .12*previousSnow + size*.65, velocity:new T3.Vector3()};
-      placeOnCrown(clump);
-      fallingTreeSnow.push(clump);
+    if (!crown?.visible || fallingTreeSnow.some(piece=>piece.crown===crown)) return;
+    const view = crown.worldToLocal(cam.getWorldPosition(new T3.Vector3()));
+    const facing = Math.round(Math.atan2(view.z,-view.x)*12/Math.PI);
+    const source = crown.geometry.index.array;
+    // First shake sheds the near lip; later shakes can only shed remaining snow.
+    for (const offset of [0,6,-6,12]) {
+      const faces=[], remaining=[];
+      for (let i=0;i<source.length;i+=3) {
+        const a=source[i], b=source[i+1], c=source[i+2];
+        const col=Math.min(a%25,b%25,c%25);
+        const distance=Math.abs(wrap(col+.5-facing-offset+12,24)-12);
+        const row=Math.floor(Math.min(a,b,c)/25);
+        const take=distance<3.5 && row>=2+Math.floor(distance*.85);
+        (take?faces:remaining).push(a,b,c);
+      }
+      if (faces.length<12) continue;
+      if (crown.geometry===cap) {
+        const skin=new T3.BufferGeometry();
+        skin.setAttribute('position',cap.attributes.position);
+        skin.setAttribute('normal',cap.attributes.normal);
+        skin.boundingSphere=new T3.Sphere(new T3.Vector3(),1.4);
+        crown.geometry=skin;
+      }
+      crown.geometry.setIndex(remaining);
+      shedCaps.set(crown,0);
+      const slab=new T3.Mesh(makeSnowSlab(faces),ice);
+      slab.raycast=()=>{};
+      const middle=slab.geometry.boundingSphere.center.clone();
+      slab.geometry.translate(-middle.x,-middle.y,-middle.z);
+      slab.position.copy(middle);
+      const pivot=new T3.Group();
+      crown.add(pivot);
+      pivot.add(slab);
+      const axis=new T3.Vector3(middle.z,0,-middle.x).normalize();
+      const travel=Math.max(.24,1.55-Math.atan2(Math.hypot(middle.x,middle.z),middle.y));
+      fallingTreeSnow.push({crown,pivot,slab,axis,travel,angle:0,speed:.35,velocity:new T3.Vector3()});
+      return;
     }
   }
-  function placeOnCrown(c) {
-    const reach = c.radius*Math.sin(c.angle);
-    c.mesh.position.set(c.dx*reach, c.radius*Math.cos(c.angle), c.dz*reach);
-  }
   function stepTreeSnow(dt) {
-    for (let i=fallingTreeSnow.length-1; i>=0; i--) {
-      const c = fallingTreeSnow[i];
-      if (c.crown) {
-        c.speed += (1.2 + 2*Math.sin(c.angle))*dt;
-        c.angle = Math.min(1.48, c.angle + c.speed*dt);
-        placeOnCrown(c);
-        if (c.angle >= 1.48) {
-          const tangent = c.radius*c.speed;
-          c.velocity.set(c.dx*Math.cos(c.angle), -Math.sin(c.angle), c.dz*Math.cos(c.angle));
-          c.velocity.transformDirection(c.crown.matrixWorld).multiplyScalar(tangent);
-          group.attach(c.mesh);
-          c.crown = null;
+    for (let i=fallingTreeSnow.length-1;i>=0;i--) {
+      const p=fallingTreeSnow[i];
+      if (p.pivot) {
+        p.speed+=2.5*dt;
+        p.angle=Math.min(p.travel,p.angle+p.speed*dt);
+        p.pivot.quaternion.setFromAxisAngle(p.axis,p.angle);
+        if (p.angle>=p.travel) {
+          const radial=p.slab.position.clone().applyQuaternion(p.pivot.quaternion);
+          p.velocity.crossVectors(p.axis,radial).transformDirection(p.crown.matrixWorld)
+            .multiplyScalar(radial.length()*p.speed);
+          group.attach(p.slab);
+          p.crown.remove(p.pivot);
+          p.pivot=null;
         }
       } else {
-        c.velocity.y -= 4.6*dt;
-        c.mesh.position.addScaledVector(c.velocity,dt);
-        if (c.mesh.position.y <= .06) {
-          group.remove(c.mesh);
+        p.velocity.y-=5*dt;
+        p.slab.position.addScaledVector(p.velocity,dt);
+        if (p.slab.position.y<=.05) {
+          group.remove(p.slab);
+          p.slab.geometry.dispose();
           fallingTreeSnow.splice(i,1);
         }
       }
@@ -260,6 +312,11 @@
   function updateSnowForms() {
     const cover=Math.round(version.value*120)/120;
     if(cover===previousSnow)return;
+    for (const [crown,refill] of shedCaps) {
+      const fresh=refill+Math.max(0,cover-previousSnow);
+      if (cover===0 || fresh>=.09) resetShedCap(crown);
+      else shedCaps.set(crown,fresh);
+    }
     previousSnow=cover;
     shapeCrowns(cover);
     snowForms.forEach(update=>update(cover));
