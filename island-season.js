@@ -6,6 +6,8 @@
   const accumulationSeconds = {snow:240, heavy:180, blizzard:120};
   const version = {value:0};
   let mode='clear', manual=false, weatherSlot='', nightCheck=18;
+  const auroraLastsUntilForecast = VB_IS_DEV;
+  let auroraActive = false;
   let snow=0, clouds=0, mist=0, gust=0, auroraTime=0, auroraLight=0;
   let holidayPreview='', previousHoliday=false;
   const mix=(a,b,dt,speed)=>a+(b-a)*(1-Math.exp(-dt*speed));
@@ -590,6 +592,7 @@
   let meteorAge=1;
   function triggerSky(kind){
     if(kind==='aurora' || kind==='aurora-wrap'){
+      auroraActive=true;
       auroraTime=48;
       return;
     }
@@ -600,6 +603,7 @@
   }
   function preview(kind,w){
     if(!VB_IS_DEV)return false;
+    auroraActive=false;
     if(kind==='auto'){auroraTime=0;manual=false;holidayPreview='';previousHoliday=false;weatherSlot='';dateCheck=0;return true;}
     manual=true;holidayPreview='';auroraTime=0;
     if(kind==='christmas'){version.value=Math.max(.35,version.value);holidayPreview=kind;setMode('snow',w);return true;}
@@ -619,6 +623,7 @@
       const forecast = forecastAt(Date.now());
       holiday = forecast.holiday;
       if (!manual && forecast.key !== weatherSlot && w.remaining <= 0 && w.rainbowTime <= 0) {
+        auroraActive = false;
         weatherSlot = forecast.key;
         setMode(choose(holiday, forecast.roll), w);
         const hour = Tm % 24;
@@ -639,7 +644,7 @@
     if(nightCheck<=0){
       nightCheck=rnd(25,50);
       if(!manual){
-        if(night && snowRates[mode] && Math.random()<.035)triggerSky('aurora');
+        if(night && snowRates[mode] && !(auroraLastsUntilForecast && auroraActive) && Math.random()<.035)triggerSky('aurora');
         if(night && mode==='clear' && !fogTime && w.strength<.02 && Math.random()<.2)
           triggerSky('meteor');
       }
@@ -668,7 +673,8 @@
     windX+=dt*(.8+gust*7)*Math.cos(direction);windZ+=dt*(.8+gust*7)*Math.sin(direction);
     fall+=dt*(1.4+snow*1.2);dots.update(fall,windX,windZ);crystals.update(fall,windX,windZ);
     auroraTime=Math.max(0,auroraTime-dt);
-    auroraLight=mix(auroraLight,night && snow>.05 ? .76*T3.MathUtils.smoothstep(auroraTime,0,7) : 0,dt,.27);
+    const auroraStrength = auroraLastsUntilForecast ? Number(auroraActive) : T3.MathUtils.smoothstep(auroraTime,0,7);
+    auroraLight=mix(auroraLight,night && snow>.05 ? .76*auroraStrength : 0,dt,.27);
     aurora.visible=auroraLight>.005;
     skyTime.value=clk;skyAlpha.value=auroraLight;
     for(const mesh of tracks)if(mesh.visible){
@@ -687,6 +693,7 @@
   }
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
+      auroraActive:auroraLastsUntilForecast ? auroraActive : auroraTime>0,
       auroraTime, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
   }
 
@@ -696,6 +703,7 @@
     if (!numeric.every(key => Number.isFinite(state[key]))) return;
     weatherSlot = typeof state.weatherSlot === 'string' ? state.weatherSlot : '';
     ({mode,nightCheck,snow,clouds,mist,gust,auroraTime,auroraLight,fogTime} = state);
+    auroraActive = typeof state.auroraActive === 'boolean' ? state.auroraActive : auroraTime>0;
     version.value = Math.max(0, Math.min(1, state.cover));
     manual = VB_IS_DEV && state.manual === true;
     holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
