@@ -279,17 +279,17 @@
   coat(festive,.09);
 
   // Two folds on a distant northern arc. Their bearings stay fixed when the camera pans.
-  const skyTime = {value:0}, skyAlpha = {value:0}, wrapSky = {value:0};
+  const skyTime = {value:0}, skyAlpha = {value:0};
   const aurora = new T3.Group();
   if (VB_IS_DEV) {
     const strip = new T3.PlaneGeometry(1, 1, 144, 8);
     for (let panel = 0; panel < 6; panel++) {
       const sector = Math.floor(panel / 2), layer = panel % 2;
       const curtain = new T3.Mesh(strip, new T3.ShaderMaterial({
-        uniforms:{time:skyTime, alpha:skyAlpha, wrapSky, sector:{value:sector}, layer:{value:layer}},
+        uniforms:{time:skyTime, alpha:skyAlpha, sector:{value:sector}, layer:{value:layer}},
         transparent:true, depthWrite:false, side:T3.DoubleSide, blending:T3.AdditiveBlending,
         vertexShader:`varying vec2 v;
-          uniform float time, layer, wrapSky, sector;
+          uniform float time, layer, sector;
           void main() {
             v = uv;
             float x = uv.x, t = time * .055 + sector * 1.7;
@@ -305,7 +305,7 @@
             gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + 340.0 * direction, 1.0);
           }`,
         fragmentShader:`varying vec2 v;
-          uniform float time, alpha, layer, wrapSky, sector;
+          uniform float time, alpha, layer, sector;
           void main() {
             float y = v.y, x = v.x, t = time * .055 + sector * 1.7;
             float ends = smoothstep(0., .18, x) * (1. - smoothstep(.78, 1., x));
@@ -316,14 +316,12 @@
             float folds = .70 + .30 * sin(12. * x + layer * 1.9 + t);
             float hue = clamp(.10 + .60 * y + .24 * sin(x * 8. + t) + .15 * layer, 0., 1.);
             vec3 color = mix(vec3(.21,.96,.69), vec3(.55,.45,.94), hue);
-            if (wrapSky > .5) {
-              float angle = (x - .5) * (2.85 - .6 * layer) + sector * 2.094395102;
-              float ice = smoothstep(.42, .95, cos(angle * 2. + .45*sin(t*.3))) * .48;
-              float rose = smoothstep(.68, .98, sin(angle - .6 + .18*sin(t*.4)))
-                         * smoothstep(.08, .52, y + .12*layer) * .63;
-              color = mix(color, vec3(.49,.84,1.), ice);
-              color = mix(color, vec3(.95,.63,.81), rose);
-            }
+            float angle = (x - .5) * (2.85 - .6 * layer) + sector * 2.094395102;
+            float ice = smoothstep(.42, .95, cos(angle * 2. + .45*sin(t*.3))) * .48;
+            float rose = smoothstep(.68, .98, sin(angle - .6 + .18*sin(t*.4)))
+                       * smoothstep(.08, .52, y + .12*layer) * .63;
+            color = mix(color, vec3(.49,.84,1.), ice);
+            color = mix(color, vec3(.95,.63,.81), rose);
             gl_FragColor = vec4(color, alpha * ends * lower * falloff * fibers * folds * mix(.90,.40,layer));
           }`
       }));
@@ -441,7 +439,6 @@
   let meteorAge=1;
   function triggerSky(kind){
     if(kind==='aurora' || kind==='aurora-wrap'){
-      wrapSky.value = kind==='aurora-wrap' ? 1 : 0;
       auroraTime=48;
       return;
     }
@@ -521,9 +518,6 @@
     auroraTime=Math.max(0,auroraTime-dt);
     auroraLight=mix(auroraLight,night && snow>.05 ? .76*T3.MathUtils.smoothstep(auroraTime,0,7) : 0,dt,.27);
     aurora.visible=auroraLight>.005;
-    if (aurora.visible) {
-      for (let i=2; i<aurora.children.length; i++) aurora.children[i].visible = wrapSky.value === 1;
-    }
     skyTime.value=clk;skyAlpha.value=auroraLight;
     for(const mesh of tracks)if(mesh.visible){
       mesh.userData.life-=dt;mesh.material.opacity=Math.min(1,mesh.userData.life/3,version.value*2)*.6;
@@ -541,7 +535,7 @@
   }
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
-      auroraTime, auroraLight, wrapSky:wrapSky.value, holidayPreview, previousHoliday, fogTime, cover:version.value};
+      auroraTime, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
   }
 
   function restore(state) {
@@ -550,7 +544,6 @@
     if (!numeric.every(key => Number.isFinite(state[key]))) return;
     weatherSlot = typeof state.weatherSlot === 'string' ? state.weatherSlot : '';
     ({mode,nightCheck,snow,clouds,mist,gust,auroraTime,auroraLight,fogTime} = state);
-    wrapSky.value = VB_IS_DEV && state.wrapSky === 1 ? 1 : 0;
     version.value = Math.max(0, Math.min(1, state.cover));
     manual = VB_IS_DEV && state.manual === true;
     holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
