@@ -125,7 +125,35 @@
         if (edges.has(key)) edges.delete(key); else edges.set(key,[u,v]);
       }
     }
-    for (const [u,v] of edges.values()) indices.push(v,u,u+1,v,u+1,v+1);
+    // Roll the side wall through a semicircle between the two faces.
+    const outward = new Map();
+    const top = id => new T3.Vector3().fromArray(vertices,3*id);
+    for (const [u,v] of edges.values()) {
+      const a=top(u), b=top(v);
+      const side=b.clone().sub(a).cross(a.clone().add(b)).normalize();
+      for (const id of [u,v]) {
+        if (!outward.has(id)) outward.set(id,new T3.Vector3());
+        outward.get(id).add(side);
+      }
+    }
+    const rings=new Map();
+    for (const [id,side] of outward) {
+      const a=top(id), ring=[id];
+      side.normalize();
+      for(let step=1;step<6;step++) {
+        const angle=Math.PI*step/6;
+        const p=a.clone().multiplyScalar(.988+.012*Math.cos(angle))
+          .addScaledVector(side,.012*a.length()*Math.sin(angle));
+        ring.push(vertices.length/3);
+        vertices.push(p.x,p.y,p.z);
+      }
+      ring.push(id+1);
+      rings.set(id,ring);
+    }
+    for (const [u,v] of edges.values()) {
+      const a=rings.get(u), b=rings.get(v);
+      for(let j=0;j<a.length-1;j++) indices.push(b[j],a[j],a[j+1],b[j],a[j+1],b[j+1]);
+    }
     const geo=new T3.BufferGeometry();
     geo.setAttribute('position',new T3.Float32BufferAttribute(vertices,3));
     geo.setIndex(indices);
@@ -147,8 +175,8 @@
       const points=[], faces=[], grid=[];
       for (let k=-halfWidth;k<=halfWidth;k++) {
         const col=column(k), outer=state.hem[col];
-        // Both meshes meet along this continuous arc, tangent to the original lip at each end.
-        const depth=.65*(.5+.5*Math.cos(Math.PI*k/halfWidth));
+        // A shared elliptical cut gives the released piece fuller, rounded shoulders.
+        const depth=.65*Math.sqrt(1-(k/halfWidth)**2);
         const inner=outer*(1-depth);
         const row=[];
         for (let j=0;j<=rows;j++) {
