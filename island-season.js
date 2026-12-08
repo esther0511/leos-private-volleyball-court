@@ -183,14 +183,12 @@
     const geometry=makeSnowSlab(faces,new T3.Float32BufferAttribute(points,3));
     const middle=geometry.boundingSphere.center.clone();
     geometry.translate(-middle.x,-middle.y,-middle.z);
-    if (VB_IS_DEV) {
-      const curled=makeSnowSlab(faces,new T3.Float32BufferAttribute(settledPoints,3),.023);
-      curled.translate(-middle.x,-middle.y,-middle.z);
-      geometry.morphAttributes.position=[curled.attributes.position];
-      geometry.morphAttributes.normal=[curled.attributes.normal];
-      geometry.computeBoundingSphere();
-    }
-    const slab=new T3.Mesh(geometry,VB_IS_DEV ? fallingSnowMaterial : ice);
+    const curled=makeSnowSlab(faces,new T3.Float32BufferAttribute(settledPoints,3),.023);
+    curled.translate(-middle.x,-middle.y,-middle.z);
+    geometry.morphAttributes.position=[curled.attributes.position];
+    geometry.morphAttributes.normal=[curled.attributes.normal];
+    geometry.computeBoundingSphere();
+    const slab=new T3.Mesh(geometry,fallingSnowMaterial);
     slab.raycast=()=>{};
     slab.position.copy(middle);
     const pivot=new T3.Group();
@@ -233,23 +231,18 @@
     const view = crown.worldToLocal(cam.getWorldPosition(new T3.Vector3()));
     const facing = Math.round(Math.atan2(view.z,-view.x)*crownSegments/(2*Math.PI));
     const state=shedCaps.get(crown) || {hem:new Float32Array(crownSegments).fill(1),refill:0};
-    const roundHem=VB_IS_DEV;
-    const halfWidth=roundHem ? 14 : 10, rows=4;
-    let offsets=[0,18,-18,36];
-    if(roundHem) {
-      const fullest=Math.max(...state.hem);
-      if(fullest<=.58 && shedCaps.has(crown)) {
-        shedLastCap(crown,state);
-        return;
-      }
-      // Prefer the nearest substantial patch in front of the player.
-      offsets=Array.from({length:crownSegments},(_,i)=>
-        i%2 ? (i+1)/2 : -i/2).filter(offset=>state.hem[wrap(facing+offset,crownSegments)]>=fullest-.045);
+    const halfWidth=14, rows=4;
+    const fullest=Math.max(...state.hem);
+    if(fullest<=.58 && shedCaps.has(crown)) {
+      shedLastCap(crown,state);
+      return;
     }
+    // Prefer the nearest substantial patch in front of the player.
+    const offsets=Array.from({length:crownSegments},(_,i)=>
+      i%2 ? (i+1)/2 : -i/2).filter(offset=>state.hem[wrap(facing+offset,crownSegments)]>=fullest-.045);
     for (const offset of offsets) {
       const center=facing+offset;
       const column=k=>wrap(center+k,crownSegments);
-      if (!roundHem && state.hem[column(0)] < .98) continue;
       const points=[], settledPoints=[], faces=[], grid=[];
       const lipDepth=state.hem[column(0)];
       for (let k=-halfWidth;k<=halfWidth;k++) {
@@ -257,7 +250,7 @@
         // A shared elliptical cut gives the released piece fuller, rounded shoulders.
         const u=k/halfWidth;
         // Zero slope and curvature at both joins, even after overlapping shakes.
-        const depth=roundHem ? .53*(1-u*u)**3 : .65*Math.sqrt(1-u*u);
+        const depth=.53*(1-u*u)**3;
         const inner=outer*(1-depth);
         const row=[];
         for (let j=0;j<=rows;j++) {
@@ -265,14 +258,12 @@
           const p=pointOnCap(col,inner+(outer-inner)*j/rows,previousSnow);
           row.push(points.length/3);
           points.push(p.x,p.y,p.z);
-          if (roundHem) {
-            // Sample an oval at equal angular intervals, including the two rounded ends.
-            const angle=(u+1)*Math.PI/2;
-            const along=-Math.cos(angle), across=(2*j/rows-1)*Math.sin(angle);
-            const curled=pointOnCap(center+.79*halfWidth*along,
-              lipDepth*(.76+.035*along+.25*across),previousSnow);
-            settledPoints.push(curled.x,curled.y,curled.z);
-          }
+          // Sample an oval at equal angular intervals, including the two rounded ends.
+          const angle=(u+1)*Math.PI/2;
+          const along=-Math.cos(angle), across=(2*j/rows-1)*Math.sin(angle);
+          const curled=pointOnCap(center+.79*halfWidth*along,
+            lipDepth*(.76+.035*along+.25*across),previousSnow);
+          settledPoints.push(curled.x,curled.y,curled.z);
         }
         grid.push(row);
         state.hem[col]=inner;
@@ -283,10 +274,8 @@
         if(c!==d) faces.push(c,b,d);
       }
       if (crown.geometry===cap) {
-        crown.geometry=roundHem
-          ? new T3.SphereGeometry(1,crownSegments,crownRows+5,0,2*Math.PI,0,Math.PI/2)
-          : cap.clone();
-        crown.geometry.userData.roundHem=roundHem;
+        crown.geometry=new T3.SphereGeometry(1,crownSegments,crownRows+5,0,2*Math.PI,0,Math.PI/2);
+        crown.geometry.userData.roundHem=true;
       }
       shapeCap(crown.geometry,previousSnow,state.hem);
       state.refill=0;
@@ -498,15 +487,10 @@
   let previousSnow = -1;
   function updateSnowForms() {
     const cover=Math.round(version.value*120)/120;
-    if(VB_IS_DEV && cover===0 && shedCaps.size) {
+    if(cover===0 && shedCaps.size) {
       for(const crown of shedCaps.keys()) resetShedCap(crown);
     }
     if(cover===previousSnow)return;
-    for (const [crown,state] of shedCaps) {
-      if(VB_IS_DEV) continue;
-      state.refill+=Math.max(0,cover-previousSnow);
-      if (cover===0 || state.refill>=.09) resetShedCap(crown);
-    }
     previousSnow=cover;
     shapeCrowns(cover);
     snowForms.forEach(update=>update(cover));
@@ -807,7 +791,7 @@
     if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt * ceiling / accumulationSeconds[mode] * Math.min(1, snow / snowRates[mode]));
     else if(!ceiling) version.value=Math.max(0,version.value-dt*.004);
     updateSnowForms();
-    if(VB_IS_DEV && ceiling && previousSnow>0) {
+    if(ceiling && previousSnow>0) {
       for(const [crown,state] of shedCaps) {
         state.refill+=dt* snow/(snowRates[mode]*accumulationSeconds[mode]);
         if(state.refill<.025) continue;
@@ -847,7 +831,7 @@
   }
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
-      shedTreeSnow:VB_IS_DEV ? Array.from(shedCaps,([crown,state])=>[crowns.indexOf(crown),Array.from(state.hem),state.refill]) : [],
+      shedTreeSnow:Array.from(shedCaps,([crown,state])=>[crowns.indexOf(crown),Array.from(state.hem),state.refill]),
       treeSnowBanks:treeSnowBanks.map(({mesh,mass})=>[mesh.position.x,mesh.position.z,mass]),
       auroraActive, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
   }
@@ -860,7 +844,7 @@
     ({mode,nightCheck,snow,clouds,mist,gust,auroraLight,fogTime} = state);
     auroraActive = typeof state.auroraActive === 'boolean' ? state.auroraActive : Number.isFinite(state.auroraTime) && state.auroraTime>0;
     version.value = Math.max(0, Math.min(1, state.cover));
-    if(VB_IS_DEV && version.value>0 && Array.isArray(state.shedTreeSnow)) {
+    if(version.value>0 && Array.isArray(state.shedTreeSnow)) {
       for(const entry of state.shedTreeSnow.slice(0,crowns.length)) {
         if(!Array.isArray(entry)) continue;
         const [id,hem,refill]=entry, crown=crowns[id];
@@ -871,7 +855,7 @@
         shedCaps.set(crown,{hem:new Float32Array(hem),refill:Number.isFinite(refill)?Math.max(0,Math.min(.025,refill)):0});
       }
     }
-    if(VB_IS_DEV && version.value>0 && Array.isArray(state.treeSnowBanks)) {
+    if(version.value>0 && Array.isArray(state.treeSnowBanks)) {
       for(const entry of state.treeSnowBanks.slice(0,96)) {
         if(Array.isArray(entry) && entry.length===3 && entry.every(Number.isFinite) && entry[2]>0)
           addTreeBank(entry[0],entry[1],Math.min(2.5,entry[2]));
