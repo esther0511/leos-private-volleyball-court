@@ -110,7 +110,7 @@
   function shapeCrowns(cover) {
     shapeCap(cap,cover);
     for (const [crown,state] of shedCaps) shapeCap(crown.geometry,cover,state.hem);
-    crowns.forEach(mesh => {mesh.visible = cover > 0;});
+    crowns.forEach(mesh => {mesh.visible = cover > 0 && (!shedCaps.has(mesh) || shedCaps.get(mesh).hem.some(h=>h>0));});
   }
 
   const shedCaps = new Map();
@@ -179,6 +179,54 @@
     geo.computeBoundingSphere();
     return geo;
   }
+  function releaseSnow(crown,faces,points,settledPoints) {
+    const geometry=makeSnowSlab(faces,new T3.Float32BufferAttribute(points,3));
+    const middle=geometry.boundingSphere.center.clone();
+    geometry.translate(-middle.x,-middle.y,-middle.z);
+    if (VB_IS_DEV) {
+      const curled=makeSnowSlab(faces,new T3.Float32BufferAttribute(settledPoints,3),.023);
+      curled.translate(-middle.x,-middle.y,-middle.z);
+      geometry.morphAttributes.position=[curled.attributes.position];
+      geometry.morphAttributes.normal=[curled.attributes.normal];
+      geometry.computeBoundingSphere();
+    }
+    const slab=new T3.Mesh(geometry,VB_IS_DEV ? fallingSnowMaterial : ice);
+    slab.raycast=()=>{};
+    slab.position.copy(middle);
+    const pivot=new T3.Group();
+    crown.parent.add(pivot);
+    pivot.add(slab);
+    const axis=new T3.Vector3(middle.z,0,-middle.x);
+    if(axis.lengthSq()<.0025) axis.set(1,0,0);
+    axis.normalize();
+    const travel=Math.max(.24,1.55-Math.atan2(Math.hypot(middle.x,middle.z),middle.y));
+    fallingTreeSnow.push({crown,pivot,slab,axis,travel,angle:0,speed:.35,velocity:new T3.Vector3()});
+  }
+
+  function shedLastCap(crown,state) {
+    const faces=[],points=[],settled=[];
+    const mean=state.hem.reduce((sum,h)=>sum+h,0)/crownSegments;
+    function add(column,depth,outline) {
+      const p=pointOnCap(column,depth*outline,previousSnow);
+      points.push(p.x,p.y,p.z);
+      const q=pointOnCap(column,depth*mean,previousSnow);
+      settled.push(q.x,q.y,q.z);
+    }
+    add(0,0,0);
+    for(let row=1;row<=crownRows;row++) {
+      for(let col=0;col<crownSegments;col++) {
+        add(col,row/crownRows,state.hem[col]);
+        const a=1+(row-1)*crownSegments+col;
+        const b=1+(row-1)*crownSegments+(col+1)%crownSegments;
+        if(row===1) faces.push(0,a,b);
+        else faces.push(a-crownSegments,a,b-crownSegments,b-crownSegments,a,b);
+      }
+    }
+    state.hem.fill(0);
+    state.refill=0;
+    crown.visible=false;
+    releaseSnow(crown,faces,points,settled);
+  }
   function shakeTree(tree) {
     const crown = crowns[trees.indexOf(tree)];
     if (!crown?.visible || fallingTreeSnow.some(piece=>piece.crown===crown)) return;
@@ -187,10 +235,21 @@
     const state=shedCaps.get(crown) || {hem:new Float32Array(crownSegments).fill(1),refill:0};
     const roundHem=VB_IS_DEV;
     const halfWidth=roundHem ? 14 : 10, rows=4;
-    for (const offset of [0,18,-18,36]) {
+    let offsets=[0,18,-18,36];
+    if(roundHem) {
+      const fullest=Math.max(...state.hem);
+      if(fullest<=.58 && shedCaps.has(crown)) {
+        shedLastCap(crown,state);
+        return;
+      }
+      // Prefer the nearest substantial patch in front of the player.
+      offsets=Array.from({length:crownSegments},(_,i)=>
+        i%2 ? (i+1)/2 : -i/2).filter(offset=>state.hem[wrap(facing+offset,crownSegments)]>=fullest-.045);
+    }
+    for (const offset of offsets) {
       const center=facing+offset;
       const column=k=>wrap(center+k,crownSegments);
-      if (state.hem[column(0)] < .98) continue;
+      if (!roundHem && state.hem[column(0)] < .98) continue;
       const points=[], settledPoints=[], faces=[], grid=[];
       const lipDepth=state.hem[column(0)];
       for (let k=-halfWidth;k<=halfWidth;k++) {
@@ -232,25 +291,7 @@
       shapeCap(crown.geometry,previousSnow,state.hem);
       state.refill=0;
       shedCaps.set(crown,state);
-      const geometry=makeSnowSlab(faces,new T3.Float32BufferAttribute(points,3));
-      const middle=geometry.boundingSphere.center.clone();
-      geometry.translate(-middle.x,-middle.y,-middle.z);
-      if (roundHem) {
-        const curled=makeSnowSlab(faces,new T3.Float32BufferAttribute(settledPoints,3),.023);
-        curled.translate(-middle.x,-middle.y,-middle.z);
-        geometry.morphAttributes.position=[curled.attributes.position];
-        geometry.morphAttributes.normal=[curled.attributes.normal];
-        geometry.computeBoundingSphere();
-      }
-      const slab=new T3.Mesh(geometry,roundHem ? fallingSnowMaterial : ice);
-      slab.raycast=()=>{};
-      slab.position.copy(middle);
-      const pivot=new T3.Group();
-      crown.add(pivot);
-      pivot.add(slab);
-      const axis=new T3.Vector3(middle.z,0,-middle.x).normalize();
-      const travel=Math.max(.24,1.55-Math.atan2(Math.hypot(middle.x,middle.z),middle.y));
-      fallingTreeSnow.push({crown,pivot,slab,axis,travel,angle:0,speed:.35,velocity:new T3.Vector3()});
+      releaseSnow(crown,faces,points,settledPoints);
       return;
     }
   }
@@ -320,7 +361,7 @@
           p.velocity.crossVectors(p.axis,radial).transformDirection(p.crown.matrixWorld)
             .multiplyScalar(radial.length()*p.speed);
           group.attach(p.slab);
-          p.crown.remove(p.pivot);
+          p.pivot.parent.remove(p.pivot);
           p.pivot=null;
         }
       } else {
@@ -457,8 +498,12 @@
   let previousSnow = -1;
   function updateSnowForms() {
     const cover=Math.round(version.value*120)/120;
+    if(VB_IS_DEV && cover===0 && shedCaps.size) {
+      for(const crown of shedCaps.keys()) resetShedCap(crown);
+    }
     if(cover===previousSnow)return;
     for (const [crown,state] of shedCaps) {
+      if(VB_IS_DEV) continue;
       state.refill+=Math.max(0,cover-previousSnow);
       if (cover===0 || state.refill>=.09) resetShedCap(crown);
     }
@@ -762,6 +807,17 @@
     if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt * ceiling / accumulationSeconds[mode] * Math.min(1, snow / snowRates[mode]));
     else if(!ceiling) version.value=Math.max(0,version.value-dt*.004);
     updateSnowForms();
+    if(VB_IS_DEV && ceiling && previousSnow>0) {
+      for(const [crown,state] of shedCaps) {
+        state.refill+=dt* snow/(snowRates[mode]*accumulationSeconds[mode]);
+        if(state.refill<.025) continue;
+        for(let i=0;i<crownSegments;i++) state.hem[i]=Math.min(1,state.hem[i]+state.refill);
+        state.refill=0;
+        crown.visible=true;
+        if(state.hem.every(h=>h>=1)) resetShedCap(crown);
+        else shapeCap(crown.geometry,previousSnow,state.hem);
+      }
+    }
     if(version.value<coverBeforeStep) meltTreeBanks(coverBeforeStep-version.value);
     stepTreeSnow(dt);
     if(sea)sea.material.opacity=seaOpacity+(1-seaOpacity)*Math.min(1,version.value*8);
@@ -791,6 +847,7 @@
   }
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
+      shedTreeSnow:VB_IS_DEV ? Array.from(shedCaps,([crown,state])=>[crowns.indexOf(crown),Array.from(state.hem),state.refill]) : [],
       treeSnowBanks:treeSnowBanks.map(({mesh,mass})=>[mesh.position.x,mesh.position.z,mass]),
       auroraActive, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
   }
@@ -803,6 +860,17 @@
     ({mode,nightCheck,snow,clouds,mist,gust,auroraLight,fogTime} = state);
     auroraActive = typeof state.auroraActive === 'boolean' ? state.auroraActive : Number.isFinite(state.auroraTime) && state.auroraTime>0;
     version.value = Math.max(0, Math.min(1, state.cover));
+    if(VB_IS_DEV && version.value>0 && Array.isArray(state.shedTreeSnow)) {
+      for(const entry of state.shedTreeSnow.slice(0,crowns.length)) {
+        if(!Array.isArray(entry)) continue;
+        const [id,hem,refill]=entry, crown=crowns[id];
+        if(!Number.isInteger(id) || !crown || shedCaps.has(crown) || !Array.isArray(hem)
+          || hem.length!==crownSegments || !hem.every(h=>Number.isFinite(h) && h>=0 && h<=1)) continue;
+        crown.geometry=new T3.SphereGeometry(1,crownSegments,crownRows+5,0,2*Math.PI,0,Math.PI/2);
+        crown.geometry.userData.roundHem=true;
+        shedCaps.set(crown,{hem:new Float32Array(hem),refill:Number.isFinite(refill)?Math.max(0,Math.min(.025,refill)):0});
+      }
+    }
     if(VB_IS_DEV && version.value>0 && Array.isArray(state.treeSnowBanks)) {
       for(const entry of state.treeSnowBanks.slice(0,96)) {
         if(Array.isArray(entry) && entry.length===3 && entry.every(Number.isFinite) && entry[2]>0)
