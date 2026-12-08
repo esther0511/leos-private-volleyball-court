@@ -120,13 +120,18 @@
     crown.geometry = cap;
     shedCaps.delete(crown);
   }
-  function makeSnowSlab(faces, surface) {
+  const fallingSnowMaterial=ice.clone();
+  fallingSnowMaterial.onBeforeCompile=ice.onBeforeCompile;
+  fallingSnowMaterial.morphTargets=true;
+  fallingSnowMaterial.morphNormals=true;
+  function makeSnowSlab(faces, surface, halfThickness=.012) {
     const vertices = [], indices = [], lookup = new Map(), edges = new Map();
     function vertex(id) {
       if (lookup.has(id)) return lookup.get(id);
       const n = vertices.length / 3;
       const x=surface.getX(id), y=surface.getY(id), z=surface.getZ(id);
-      vertices.push(x,y,z,x*.976,y*.976,z*.976);
+      const innerRadius=1-2*halfThickness;
+      vertices.push(x,y,z,x*innerRadius,y*innerRadius,z*innerRadius);
       lookup.set(id,n);
       return n;
     }
@@ -155,8 +160,8 @@
       side.normalize();
       for(let step=1;step<6;step++) {
         const angle=Math.PI*step/6;
-        const p=a.clone().multiplyScalar(.988+.012*Math.cos(angle))
-          .addScaledVector(side,.012*a.length()*Math.sin(angle));
+        const p=a.clone().multiplyScalar(1-halfThickness*(1-Math.cos(angle)))
+          .addScaledVector(side,halfThickness*a.length()*Math.sin(angle));
         ring.push(vertices.length/3);
         vertices.push(p.x,p.y,p.z);
       }
@@ -186,7 +191,8 @@
       const center=facing+offset;
       const column=k=>wrap(center+k,crownSegments);
       if (state.hem[column(0)] < .98) continue;
-      const points=[], faces=[], grid=[];
+      const points=[], settledPoints=[], faces=[], grid=[];
+      const lipDepth=state.hem[column(0)];
       for (let k=-halfWidth;k<=halfWidth;k++) {
         const col=column(k), outer=state.hem[col];
         // A shared elliptical cut gives the released piece fuller, rounded shoulders.
@@ -200,6 +206,14 @@
           const p=pointOnCap(col,inner+(outer-inner)*j/rows,previousSnow);
           row.push(points.length/3);
           points.push(p.x,p.y,p.z);
+          if (roundHem) {
+            // Sample an oval at equal angular intervals, including the two rounded ends.
+            const angle=(u+1)*Math.PI/2;
+            const along=-Math.cos(angle), across=(2*j/rows-1)*Math.sin(angle);
+            const curled=pointOnCap(center+.79*halfWidth*along,
+              lipDepth*(.76+.035*along+.25*across),previousSnow);
+            settledPoints.push(curled.x,curled.y,curled.z);
+          }
         }
         grid.push(row);
         state.hem[col]=inner;
@@ -218,10 +232,18 @@
       shapeCap(crown.geometry,previousSnow,state.hem);
       state.refill=0;
       shedCaps.set(crown,state);
-      const slab=new T3.Mesh(makeSnowSlab(faces,new T3.Float32BufferAttribute(points,3)),ice);
+      const geometry=makeSnowSlab(faces,new T3.Float32BufferAttribute(points,3));
+      const middle=geometry.boundingSphere.center.clone();
+      geometry.translate(-middle.x,-middle.y,-middle.z);
+      if (roundHem) {
+        const curled=makeSnowSlab(faces,new T3.Float32BufferAttribute(settledPoints,3),.023);
+        curled.translate(-middle.x,-middle.y,-middle.z);
+        geometry.morphAttributes.position=[curled.attributes.position];
+        geometry.morphAttributes.normal=[curled.attributes.normal];
+        geometry.computeBoundingSphere();
+      }
+      const slab=new T3.Mesh(geometry,roundHem ? fallingSnowMaterial : ice);
       slab.raycast=()=>{};
-      const middle=slab.geometry.boundingSphere.center.clone();
-      slab.geometry.translate(-middle.x,-middle.y,-middle.z);
       slab.position.copy(middle);
       const pivot=new T3.Group();
       crown.add(pivot);
@@ -232,6 +254,57 @@
       return;
     }
   }
+  const treeSnowBanks=[];
+  let bankGeometry;
+  const bankRay=new T3.Raycaster(), bankHits=[];
+  function snowSurfaceHeight(x,z) {
+    bankRay.ray.origin.set(x,4,z);
+    bankRay.ray.direction.set(0,-1,0);
+    let height=.022;
+    for(const patch of patches) {
+      if(!patch.mesh.visible || Math.hypot(x-patch.x,z-patch.z)>patch.reach) continue;
+      patch.mesh.updateWorldMatrix(true,false);
+      bankHits.length=0;
+      T3.Mesh.prototype.raycast.call(patch.mesh,bankRay,bankHits);
+      for(const hit of bankHits) height=Math.max(height,hit.point.y);
+    }
+    return height;
+  }
+  function shapeTreeBank(bank) {
+    const radius=Math.sqrt(bank.mass);
+    bank.mesh.scale.set(radius*1.14,radius*.28,radius*.86);
+  }
+  function addTreeBank(x,z,mass) {
+    let nearest=null, distance=Infinity;
+    for(const bank of treeSnowBanks) {
+      const d=Math.hypot(x-bank.mesh.position.x,z-bank.mesh.position.z);
+      if(d<distance) {distance=d; nearest=bank;}
+    }
+    if(nearest && (distance<.45 || treeSnowBanks.length>=96)) {
+      nearest.mass=Math.min(2.5,nearest.mass+mass);
+      shapeTreeBank(nearest);
+      return;
+    }
+    bankGeometry ||= new T3.SphereGeometry(1,20,8,0,2*Math.PI,0,Math.PI/2);
+    const mesh=new T3.Mesh(bankGeometry,ice);
+    mesh.raycast=()=>{};
+    mesh.position.set(x,snowSurfaceHeight(x,z),z);
+    mesh.rotation.y=x+z;
+    group.add(mesh);
+    const bank={mesh,mass};
+    treeSnowBanks.push(bank);
+    shapeTreeBank(bank);
+  }
+  function meltTreeBanks(lostCover) {
+    for(let i=treeSnowBanks.length-1;i>=0;i--) {
+      const bank=treeSnowBanks[i];
+      bank.mass=Math.max(0,bank.mass-lostCover*2);
+      if(bank.mass===0 || version.value<=0) {
+        group.remove(bank.mesh);
+        treeSnowBanks.splice(i,1);
+      } else shapeTreeBank(bank);
+    }
+  }
   function stepTreeSnow(dt) {
     for (let i=fallingTreeSnow.length-1;i>=0;i--) {
       const p=fallingTreeSnow[i];
@@ -239,6 +312,9 @@
         p.speed+=2.5*dt;
         p.angle=Math.min(p.travel,p.angle+p.speed*dt);
         p.pivot.quaternion.setFromAxisAngle(p.axis,p.angle);
+        if (p.slab.morphTargetInfluences) {
+          p.slab.morphTargetInfluences[0]=T3.MathUtils.smoothstep(p.angle,0,.17);
+        }
         if (p.angle>=p.travel) {
           const radial=p.slab.position.clone().applyQuaternion(p.pivot.quaternion);
           p.velocity.crossVectors(p.axis,radial).transformDirection(p.crown.matrixWorld)
@@ -250,7 +326,11 @@
       } else {
         p.velocity.y-=5*dt;
         p.slab.position.addScaledVector(p.velocity,dt);
-        if (p.slab.position.y<=.05) {
+        if (p.slab.position.y<= (p.slab.morphTargetInfluences ? snowSurfaceHeight(p.slab.position.x,p.slab.position.z)+.05 : .05)) {
+          if (p.slab.morphTargetInfluences && version.value>0) {
+            const radius=p.slab.geometry.boundingSphere.radius;
+            addTreeBank(p.slab.position.x,p.slab.position.z,Math.max(.035,radius*radius*.43));
+          }
           group.remove(p.slab);
           p.slab.geometry.dispose();
           fallingTreeSnow.splice(i,1);
@@ -385,6 +465,7 @@
     previousSnow=cover;
     shapeCrowns(cover);
     snowForms.forEach(update=>update(cover));
+    for(const {mesh} of treeSnowBanks) mesh.position.y=snowSurfaceHeight(mesh.position.x,mesh.position.z);
 
   }
   let sea=null;
@@ -676,10 +757,12 @@
     gust=mix(gust,mode==='blizzard'?1:0,dt,.32);
     clouds=mix(clouds,mode==='cloud'?1:snow*.58,dt,.29);
     mist=mix(mist,mode==='mist'||(!manual&&fogTime>0)?1:gust*.95,dt,.25);
+    const coverBeforeStep=version.value;
     const ceiling=snowCeilings[mode]||0;
     if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt * ceiling / accumulationSeconds[mode] * Math.min(1, snow / snowRates[mode]));
     else if(!ceiling) version.value=Math.max(0,version.value-dt*.004);
     updateSnowForms();
+    if(version.value<coverBeforeStep) meltTreeBanks(coverBeforeStep-version.value);
     stepTreeSnow(dt);
     if(sea)sea.material.opacity=seaOpacity+(1-seaOpacity)*Math.min(1,version.value*8);
     const daylight=T3.MathUtils.smoothstep(hour,4.5,7)*(1-T3.MathUtils.smoothstep(hour,17,19.5));
@@ -708,6 +791,7 @@
   }
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
+      treeSnowBanks:treeSnowBanks.map(({mesh,mass})=>[mesh.position.x,mesh.position.z,mass]),
       auroraActive, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
   }
 
@@ -719,6 +803,12 @@
     ({mode,nightCheck,snow,clouds,mist,gust,auroraLight,fogTime} = state);
     auroraActive = typeof state.auroraActive === 'boolean' ? state.auroraActive : Number.isFinite(state.auroraTime) && state.auroraTime>0;
     version.value = Math.max(0, Math.min(1, state.cover));
+    if(VB_IS_DEV && version.value>0 && Array.isArray(state.treeSnowBanks)) {
+      for(const entry of state.treeSnowBanks.slice(0,96)) {
+        if(Array.isArray(entry) && entry.length===3 && entry.every(Number.isFinite) && entry[2]>0)
+          addTreeBank(entry[0],entry[1],Math.min(2.5,entry[2]));
+      }
+    }
     manual = VB_IS_DEV && state.manual === true;
     holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
     previousHoliday = state.previousHoliday === true;
