@@ -92,6 +92,18 @@
       pos.setXYZ(j*(crownSegments+1)+i,p.x,p.y,p.z);
     }
     pos.needsUpdate=true;
+    if (geometry.userData.roundHem) {
+      // Roll the exposed hem inward until it meets the faceted foliage.
+      for (let i=0;i<=crownSegments;i++) {
+        const col=i%crownSegments, depth=hem[col];
+        for (let row=1;row<=5;row++) {
+          const angle=Math.PI*.5*row/5;
+          const p=pointOnCap(col,depth+.055*Math.sin(angle),cover);
+          p.multiplyScalar(1-.14*(1-Math.cos(angle)));
+          pos.setXYZ((crownRows+row)*(crownSegments+1)+i,p.x,p.y,p.z);
+        }
+      }
+    }
     geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
   }
@@ -168,7 +180,8 @@
     const view = crown.worldToLocal(cam.getWorldPosition(new T3.Vector3()));
     const facing = Math.round(Math.atan2(view.z,-view.x)*crownSegments/(2*Math.PI));
     const state=shedCaps.get(crown) || {hem:new Float32Array(crownSegments).fill(1),refill:0};
-    const halfWidth=10, rows=4;
+    const roundHem=VB_IS_DEV;
+    const halfWidth=roundHem ? 14 : 10, rows=4;
     for (const offset of [0,18,-18,36]) {
       const center=facing+offset;
       const column=k=>wrap(center+k,crownSegments);
@@ -177,7 +190,9 @@
       for (let k=-halfWidth;k<=halfWidth;k++) {
         const col=column(k), outer=state.hem[col];
         // A shared elliptical cut gives the released piece fuller, rounded shoulders.
-        const depth=.65*Math.sqrt(1-(k/halfWidth)**2);
+        const u=k/halfWidth;
+        // Zero slope and curvature at both joins, even after overlapping shakes.
+        const depth=roundHem ? .53*(1-u*u)**3 : .65*Math.sqrt(1-u*u);
         const inner=outer*(1-depth);
         const row=[];
         for (let j=0;j<=rows;j++) {
@@ -194,7 +209,12 @@
         if(a!==b) faces.push(a,b,c);
         if(c!==d) faces.push(c,b,d);
       }
-      if (crown.geometry===cap) crown.geometry=cap.clone();
+      if (crown.geometry===cap) {
+        crown.geometry=roundHem
+          ? new T3.SphereGeometry(1,crownSegments,crownRows+5,0,2*Math.PI,0,Math.PI/2)
+          : cap.clone();
+        crown.geometry.userData.roundHem=roundHem;
+      }
       shapeCap(crown.geometry,previousSnow,state.hem);
       state.refill=0;
       shedCaps.set(crown,state);
