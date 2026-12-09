@@ -13,21 +13,27 @@
   }
   if (excluded()) return;
 
-  const url = 'https://vqpamwewkyukqzhputbt.supabase.co/rest/v1/rpc/count_court_interaction';
+  const url = 'https://vqpamwewkyukqzhputbt.supabase.co/rest/v1/rpc/count_court_interaction_v2';
   const key = 'sb_publishable_vKJrBaByLL0RVS7zgCdJYQ_uZ89G_28';
   const flags = new Map(), pending = new Map(), watchers = [];
   const allowed = new Set('ball net tree court bottle cart chair machine picnic champagne glass cat basket sailboat bag letter journal reef sea gull delivery'.split(' '));
   const point = new THREE.Vector3();
-  function mark(item, bits) {
+  function enqueue(item, bits, clicks) {
     if (!allowed.has(item)) return;
     const old = flags.get(item) || 0;
     const delta = bits & ~old;
-    if (!delta) return;
+    if (!delta && !clicks) return;
     flags.set(item, old | delta);
-    pending.set(item,(pending.get(item) || 0) | delta);
+    const batch = pending.get(item) || {flags:0, clicks:0};
+    batch.flags |= delta;
+    batch.clicks += clicks;
+    pending.set(item,batch);
+  }
+  function mark(item, bits) {
+    enqueue(item,bits,0);
   }
   function touch(item) {
-    mark(item, (flags.get(item) & 2) ? 7 : 3);
+    enqueue(item, (flags.get(item) & 2) ? 7 : 3, 1);
   }
   function visible(node, position) {
     if (!node) return false;
@@ -47,9 +53,9 @@
       batches.clear();
       return;
     }
-    for (const [item,bits] of pending) {
+    for (const [item,counts] of pending) {
       if (batches.has(item)) continue;
-      batches.set(item,{receipt:crypto.randomUUID(),item,flags:bits});
+      batches.set(item,{receipt:crypto.randomUUID(),item,...counts});
       pending.delete(item);
     }
     for (const [item,batch] of batches) send(item,batch);
