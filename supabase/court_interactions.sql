@@ -25,7 +25,7 @@ insert into public.court_interaction_totals ("順序",code,"物件") values
  (9,'picnic','野餐墊'),(10,'champagne','香檳'),(11,'glass','酒杯'),(12,'cat','黑貓'),
  (13,'basket','野餐籃'),(14,'sailboat','小帆船'),(15,'bag','防水背包'),(16,'letter','信封'),
  (17,'journal','航海日誌'),(18,'reef','岸邊岩石（無回應短按）'),(19,'sea','海面（無回應短按）'),
- (20,'gull','Mr.Reply'),(21,'delivery','Mr.Reply 紙條交付');
+ (20,'gull','Mr. Reply'),(21,'delivery','Mr. Reply 紙條交付');
 create function public.count_court_interaction(receipt uuid, item text, flags integer)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
