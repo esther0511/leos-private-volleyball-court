@@ -4437,16 +4437,74 @@ function createSailingMusic(context, master, shore) {
   track.loop = true;
   const gain = context.createGain();
   gain.gain.value = 0;
-  context.createMediaElementSource(track).connect(gain);
+  const tone = context.createBiquadFilter();
+  tone.type = 'lowpass';
+  tone.Q.value = .7;
+  tone.frequency.value = 18000;
+  context.createMediaElementSource(track).connect(tone);
+  tone.connect(gain);
   gain.connect(master);
+
+  // A single soft wash fills the gap between the two unrelated tempos.
+  const washGain = context.createGain();
+  washGain.gain.value = 0;
+  washGain.connect(master);
+  let washBuffer, washSource;
+  function hold(param, now) {
+    if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(now);
+    else {
+      const current = param.value;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(current, now);
+    }
+  }
+  function swell(now) {
+    if (!washBuffer) {
+      const rate = context.sampleRate;
+      washBuffer = context.createBuffer(1, Math.ceil(rate * 5), rate);
+      const data = washBuffer.getChannelData(0);
+      let low = 0, slow = 0;
+      for (let i = 0; i < data.length; i++) {
+        low += .10 * (Math.random() * 2 - 1 - low);
+        slow += .012 * (low - slow);
+        data[i] = low - slow;
+      }
+    }
+    if (washSource) washSource.stop();
+    const source = context.createBufferSource();
+    washSource = source;
+    source.buffer = washBuffer;
+    source.connect(washGain);
+    source.onended = () => {
+      source.disconnect();
+      if (washSource === source) washSource = null;
+    };
+    source.start(now);
+    washGain.gain.linearRampToValueAtTime(.14, now + 2.3);
+    washGain.gain.linearRampToValueAtTime(0, now + 4.9);
+  }
+
   let aboard = false, playing = false, mixed = false, pending = false;
-  let retryAt = 0, pauseTimer;
+  let newBoarding = false, retryAt = 0, pauseTimer;
   function mix(active) {
     if (mixed === active) return;
     mixed = active;
     const now = context.currentTime;
-    shore.gain.setTargetAtTime(active ? 0 : 1, now, .55);
-    gain.gain.setTargetAtTime(active ? .42 : 0, now, .55);
+    for (const param of [shore.gain, gain.gain, tone.frequency, washGain.gain]) hold(param, now);
+    if (active && newBoarding) {
+      newBoarding = false;
+      shore.gain.linearRampToValueAtTime(0, now + 2.8);
+      swell(now);
+      gain.gain.linearRampToValueAtTime(.018, now + 3.4);
+      gain.gain.linearRampToValueAtTime(.42, now + 9);
+      tone.frequency.setValueAtTime(1500, now);
+      tone.frequency.exponentialRampToValueAtTime(18000, now + 9);
+    } else {
+      shore.gain.setTargetAtTime(active ? 0 : 1, now, .65);
+      gain.gain.setTargetAtTime(active ? .42 : 0, now, .55);
+      washGain.gain.setTargetAtTime(0, now, .35);
+      tone.frequency.setTargetAtTime(18000, now, .8);
+    }
   }
   track.addEventListener('playing', () => { playing = true; mix(aboard); });
   for (const event of ['pause','waiting','error']) {
@@ -4455,6 +4513,7 @@ function createSailingMusic(context, master, shore) {
   return function update(active) {
     if (active !== aboard) {
       aboard = active;
+      newBoarding = active;
       clearTimeout(pauseTimer);
       mix(aboard && playing);
       if (!aboard) pauseTimer = setTimeout(() => track.pause(), 3000);
