@@ -4429,6 +4429,43 @@ let musicCtx = null;
 let musicMaster = null;
 let musicTimer = null;
 let dayBus, nightBus;
+let sailingMusic = null;
+
+function createSailingMusic(context, master, shore) {
+  const track = new Audio('./assets/music/life-in-silico.mp3');
+  track.preload = 'none';
+  track.loop = true;
+  const gain = context.createGain();
+  gain.gain.value = 0;
+  context.createMediaElementSource(track).connect(gain);
+  gain.connect(master);
+  let aboard = false, playing = false, mixed = false, pending = false;
+  let retryAt = 0, pauseTimer;
+  function mix(active) {
+    if (mixed === active) return;
+    mixed = active;
+    const now = context.currentTime;
+    shore.gain.setTargetAtTime(active ? 0 : 1, now, .55);
+    gain.gain.setTargetAtTime(active ? .42 : 0, now, .55);
+  }
+  track.addEventListener('playing', () => { playing = true; mix(aboard); });
+  for (const event of ['pause','waiting','error']) {
+    track.addEventListener(event, () => { playing = false; mix(false); });
+  }
+  return function update(active) {
+    if (active !== aboard) {
+      aboard = active;
+      clearTimeout(pauseTimer);
+      mix(aboard && playing);
+      if (!aboard) pauseTimer = setTimeout(() => track.pause(), 3000);
+    }
+    if (active && track.paused && !pending && performance.now() >= retryAt) {
+      pending = true;
+      track.play().catch(() => { retryAt = performance.now() + 1500; })
+        .finally(() => { pending = false; });
+    }
+  };
+}
 let nightBuffer = null, nightSource = null, nightLoading = false;
 let nightRetryAfter = 0, nightOffset = 0, nightStartedAt = 0;
 const MUSIC_FADE_SECONDS = 3;
@@ -4639,6 +4676,7 @@ function beginBirthdayMusic() {
   }
 
 
+  sailingMusic?.(false);
   pauseNightAfterFade();
 
   // 原本音樂漸弱
@@ -4810,6 +4848,7 @@ function scheduleMusic() {
   // 分頁休眠後從現在接奏，跳過已經錯過的音符。
   if (nextMusicTime < musicCtx.currentTime) nextMusicTime = musicCtx.currentTime + 0.02;
   updateNightMix();
+  sailingMusic?.(Boolean(window.VBBoatAccess?.isSailing()));
   if (nightMix === 1) {
     nextMusicTime = musicCtx.currentTime + 0.08;
     return;
@@ -4922,6 +4961,7 @@ function stopMusic() {
 
   const now = musicCtx.currentTime;
 
+  sailingMusic?.(false);
   pauseNightAfterFade();
 
   // 音樂柔和地淡出
@@ -5087,8 +5127,14 @@ function ensureMusicContext() {
   dayBus = musicCtx.createGain();
   nightBus = musicCtx.createGain();
   nightBus.gain.value = 0;
-  dayBus.connect(musicMaster);
-  nightBus.connect(musicMaster);
+  let shore = musicMaster;
+  if (VB_IS_DEV) {
+    shore = musicCtx.createGain();
+    shore.connect(musicMaster);
+    sailingMusic = createSailingMusic(musicCtx, musicMaster, shore);
+  }
+  dayBus.connect(shore);
+  nightBus.connect(shore);
 }
 
 // 手機瀏覽器需要在使用者按下時啟用音訊
