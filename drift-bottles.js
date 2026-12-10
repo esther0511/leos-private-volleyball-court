@@ -63,7 +63,7 @@
 
   const COAST = {
     begin: -25.5,
-    far: -470,
+    far: DEV ? -1370 : -470,
     middle: 14
   };
 
@@ -240,6 +240,56 @@ const wet = [
     rock.scale.set(1.15*r, .65*r, .95*r);
     if (x < -45) rock.rotation.y = x;
     rockGroup.add(rock);
+  }
+
+  // Fixed bedrock. The high arch of the back narrows into a raised, split tail.
+  const whaleX = -1175, whaleZ = 128;
+  const whaleFootprint = [];
+  if (DEV) {
+    const stations = [
+      [-14, .4, .65], [-12, 3.1, 2.8], [-8, 4.6, 4.6],
+      [-2, 5.1, 5.4], [3, 4.5, 4.8], [8, 2.8, 2.8],
+      [11, 1.6, 1.8], [14, 1.0, 2.3]
+    ];
+    const vertices = [], indices = [], sides = 12;
+    for (const [z, width, height] of stations) {
+      for (let i = 0; i < sides; i++) {
+        const angle = i * Math.PI * 2 / sides;
+        vertices.push(width * Math.cos(angle), height * Math.sin(angle) - .25, z);
+      }
+    }
+    for (let j = 1; j < stations.length; j++) {
+      for (let i = 0; i < sides; i++) {
+        const a = (j - 1) * sides + i, b = (j - 1) * sides + (i + 1) % sides;
+        indices.push(a, b, a + sides, b, b + sides, a + sides);
+      }
+    }
+    for (let i = 1; i < sides - 1; i++) {
+      const end = vertices.length / 3 - sides;
+      indices.push(0, i + 1, i, end, end + i, end + i + 1);
+    }
+    const spine = new T3.BufferGeometry();
+    spine.setAttribute('position', new T3.Float32BufferAttribute(vertices, 3));
+    spine.setIndex(indices);
+    spine.computeVertexNormals();
+    const stone = new T3.MeshLambertMaterial({color:0x758984, flatShading:true});
+    const back = new T3.Mesh(spine, stone);
+    back.position.set(whaleX, 0, whaleZ);
+    rockGroup.add(back);
+    for (const side of [-1, 1]) {
+      const fluke = new T3.Mesh(reefGeometry, stone);
+      fluke.position.set(whaleX + 2.6 * side, 1.48, whaleZ + 14.6);
+      fluke.scale.set(4.2, 1.0, 1.9);
+      fluke.rotation.set(0, -.34 * side, .17 * side);
+      rockGroup.add(fluke);
+      whaleFootprint.push([2.6 * side, 14.6, 4.1, 2.1]);
+    }
+    whaleFootprint.push([0,-4,5.1,10.2], [0,4,4.0,6.8], [0,10,2.1,4.6]);
+  }
+  function touchesWhale(x, z, margin) {
+    return whaleFootprint.some(([cx, cz, rx, rz]) =>
+      ((x - whaleX - cx) / (rx + margin)) ** 2 +
+      ((z - whaleZ - cz) / (rz + margin)) ** 2 < 1);
   }
 
   rockGroup.visible = false;
@@ -1246,7 +1296,7 @@ const wet = [
       const z = boat.z + 3.8 * Math.sin(heading + offset);
       if (x >= COAST.begin - .5 || x < COAST.far + 1 ||
           Math.abs(z - coastCenter(x)) >= halfWidth(x) - .45 ||
-          rockCoords.some(([rx, rz, r]) => Math.hypot(x-rx, z-rz) < r + .6)) continue;
+          touchesWhale(x, z, .6) || rockCoords.some(([rx, rz, r]) => Math.hypot(x-rx, z-rz) < r + .6)) continue;
       const message = cabin.launchMessage(id, x, z);
       if (!message) return false;
       cabin.hide();
@@ -1942,7 +1992,7 @@ const wet = [
             boat.z - coastCenter(boat.x)
           ) < halfWidth(boat.x) - 1;
 
-        const rock =
+        const rock = touchesWhale(boat.x, boat.z, 1.05) ||
           rockCoords.some(
             ([x, z, r]) =>
               Math.hypot(

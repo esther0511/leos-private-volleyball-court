@@ -469,6 +469,7 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   <details class="sailingCredit">
     <summary>航行配樂</summary>
     <a href="https://www.scottbuckley.com.au/library/life-in-silico/" target="_blank" rel="noopener">Life in Silico<br>Scott Buckley</a><br>
+    <a hidden id="affirmationsCredit" href="https://www.scottbuckley.com.au/library/affirmations/" target="_blank" rel="noopener">Affirmations · Scott Buckley</a>
     <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>遊戲版經壓縮，播放時加入淡入淡出與濾音。
   </details>
 </div>
@@ -4422,6 +4423,7 @@ const sfxRecall = () => {};
 /* ===== 背景音樂系統 ===== */
 
 const musicButton = $('#musicToggle');
+if (VB_IS_DEV) document.getElementById('affirmationsCredit').hidden = false;
 
 const AudioContextClass =
   window.AudioContext || window.webkitAudioContext;
@@ -4442,7 +4444,9 @@ let sailingMusic = null;
 function createSailingMusic(context, master, shore) {
   const track = new Audio('./assets/music/life-in-silico.mp3');
   track.preload = 'none';
-  track.loop = true;
+  const playlist = ['./assets/music/life-in-silico.mp3', './assets/music/affirmations.mp3'];
+  let song = 0, voyage = -1;
+  track.loop = !VB_IS_DEV;
   const gain = context.createGain();
   gain.gain.value = 0;
   const tone = context.createBiquadFilter();
@@ -4508,6 +4512,14 @@ function createSailingMusic(context, master, shore) {
       tone.frequency.setValueAtTime(1500, now);
       tone.frequency.exponentialRampToValueAtTime(18000, now + 9);
     } else {
+      if (VB_IS_DEV && !aboard) {
+        gain.gain.linearRampToValueAtTime(0, now + 3.8);
+        shore.gain.linearRampToValueAtTime(.2 + .8 * shore.gain.value, now + 2.2);
+        shore.gain.linearRampToValueAtTime(1, now + 6);
+        washGain.gain.linearRampToValueAtTime(0, now + 1);
+        tone.frequency.setTargetAtTime(18000, now, .8);
+        return;
+      }
       shore.gain.setTargetAtTime(active ? 0 : 1, now, .65);
       gain.gain.setTargetAtTime(active ? .42 : 0, now, .55);
       washGain.gain.setTargetAtTime(0, now, .35);
@@ -4518,20 +4530,36 @@ function createSailingMusic(context, master, shore) {
   for (const event of ['pause','waiting','error']) {
     track.addEventListener(event, () => { playing = false; mix(false); });
   }
-  return function update(active) {
+  if (VB_IS_DEV) track.addEventListener('ended', () => {
+    if (!aboard) return;
+    song = (song + 1) % playlist.length;
+    track.src = playlist[song];
+    update(true);
+  });
+  function update(active) {
+    const currentVoyage = window.VBBoatAccess?.voyageNumber;
+    if (VB_IS_DEV && active && currentVoyage !== voyage) {
+      voyage = currentVoyage;
+      song = 0;
+      track.src = playlist[0];
+      playing = false;
+      newBoarding = true;
+      mixed = false;
+    }
     if (active !== aboard) {
       aboard = active;
       newBoarding = active;
       clearTimeout(pauseTimer);
       mix(aboard && playing);
-      if (!aboard) pauseTimer = setTimeout(() => track.pause(), 3000);
+      if (!aboard) pauseTimer = setTimeout(() => track.pause(), VB_IS_DEV ? 4000 : 3000);
     }
     if (active && track.paused && !pending && performance.now() >= retryAt) {
       pending = true;
       track.play().catch(() => { retryAt = performance.now() + 1500; })
         .finally(() => { pending = false; });
     }
-  };
+  }
+  return update;
 }
 let nightBuffer = null, nightSource = null, nightLoading = false;
 let nightRetryAfter = 0, nightOffset = 0, nightStartedAt = 0;
@@ -5684,9 +5712,9 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <!-- 第四階段：場邊物件 -->
 <script src="./court-counts.js?v=exact-totals"></script>
 <script src="./cat-model.js"></script>
-<script src="./world-items.js?v=coastal-hills"></script>
+<script src="./world-items.js?v=whale-reef"></script>
 <script src="./boat-cabin.js?v=paper-sounds"></script>
-<script src="./drift-bottles.js?v=paper-sounds"></script>
+<script src="./drift-bottles.js?v=whale-reef"></script>
 <script src="./seabird.js?v=reply-name"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=shed-entire-cap-live"></script>
