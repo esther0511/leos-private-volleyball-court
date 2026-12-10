@@ -238,6 +238,9 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
 }
 
 /* 長按音符後顯示 */
+.sailingCredit { margin-top: 8px; border-radius: 8px; padding: 5px 8px; background: #233451; color: white; font: 12px/1.5 system-ui, sans-serif; }
+.sailingCredit summary { cursor: pointer; }
+.sailingCredit a { color: inherit; }
 #musicVolumePanel.open {
   opacity: 1;
   visibility: visible;
@@ -463,6 +466,11 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   </div>
 
 </div>
+  <details class="sailingCredit">
+    <summary>航行配樂</summary>
+    <a href="https://www.scottbuckley.com.au/library/life-in-silico/" target="_blank" rel="noopener">Life in Silico<br>Scott Buckley</a><br>
+    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>遊戲版經壓縮，播放時加入淡入淡出與濾音。
+  </details>
 </div>
   
 <!-- 生日彩蛋：短暫暗場 -->
@@ -5186,12 +5194,9 @@ function ensureMusicContext() {
   dayBus = musicCtx.createGain();
   nightBus = musicCtx.createGain();
   nightBus.gain.value = 0;
-  let shore = musicMaster;
-  if (VB_IS_DEV) {
-    shore = musicCtx.createGain();
-    shore.connect(musicMaster);
-    sailingMusic = createSailingMusic(musicCtx, musicMaster, shore);
-  }
+  const shore = musicCtx.createGain();
+  shore.connect(musicMaster);
+  sailingMusic = createSailingMusic(musicCtx, musicMaster, shore);
   dayBus.connect(shore);
   nightBus.connect(shore);
 }
