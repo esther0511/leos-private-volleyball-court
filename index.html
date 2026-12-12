@@ -3905,7 +3905,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!pad.hidden)closePad()});
 const HINT='只存在你這台裝置的瀏覽器裡';
 $('#send').onclick=()=>{const t=tx.value.trim();if(!t)return;
   notes.unshift({t,e:selE,d:Date.now()});save();tx.value='';selE=-1;drawEm();paint();sfxSend();
-  bv.set(rnd(-1,1),12,rnd(-1,1));$('#hint').textContent='已收進球場，球也跳起來了';setTimeout(()=>$('#hint').textContent=HINT,2500)};
+  bv.set(rnd(-1,1),12,rnd(-1,1));};
 
 /* ===== 心情板：完整遊戲 JSON 備份與匯入 ===== */
 
