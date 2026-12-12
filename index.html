@@ -382,14 +382,14 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   opacity: 0;
   pointer-events: none;
 }
-html.mood-preview #card { box-sizing:border-box; max-height:min(92dvh, calc(100dvh - 32px)); overflow-y:auto; }
-html.mood-preview #card > :not(#list) { flex-shrink:0; }
-html.mood-preview #ems { padding:6px 6px 2px; padding-bottom:6px; }
-html.mood-preview #tx { height:6.4em; min-height:6.4em; }
-html.mood-preview #list { flex:0 1 auto; }
-html.mood-preview #list li { flex-shrink:0; }
+#pad #card { box-sizing:border-box; max-height:min(92dvh, calc(100dvh - 32px)); overflow-y:auto; }
+#pad #card > :not(#list) { flex-shrink:0; }
+#pad #ems { padding:6px 6px 2px; padding-bottom:6px; }
+#pad #tx { height:calc(8em + 24px); min-height:calc(8em + 24px); }
+#pad #list { flex:0 1 auto; }
+#pad #list li { flex-shrink:0; }
 @media (max-height:580px) {
-  html.mood-preview #list { flex:none; overflow:visible; }
+  #pad #list { flex:none; overflow:visible; }
 }
 </style>
 </head>
@@ -525,7 +525,7 @@ const T3=THREE,$=s=>document.querySelector(s),rnd=(a,b)=>a+Math.random()*(b-a),P
 const VB_IS_DEV =
   new URLSearchParams(location.search).get('vbDev') === '1';
 
-if (VB_IS_DEV) document.documentElement.classList.add('mood-preview');
+
 
 const VB_DEV_STATE = {
   visitDay: 1
@@ -5727,7 +5727,7 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./cat-model.js"></script>
 <script src="./world-items.js?v=whale-reef"></script>
 <script src="./boat-cabin.js?v=paper-sounds"></script>
-<script src="./drift-bottles.js?v=whale-reef"></script>
+<script src="./drift-bottles.js?v=storm-letter"></script>
 <script src="./seabird.js?v=reply-name"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=shed-entire-cap-live"></script>
