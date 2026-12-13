@@ -487,35 +487,33 @@ document.head.append(boatHudStyle);
   let selectedBottleId = null;
   function renderBottles() {
     if(!state.bottles.length){hint('背包裡還沒有瓶子。以後出航時，可能會撿到漂流瓶或空瓶。');return;}
-    if (VB_IS_DEV) {
-      for (const filled of [true, false]) {
-        const items = state.bottles.filter(b => Boolean(b.text) === filled);
-        if (!items.length) continue;
-        const group = row(filled ? '有紙條' : '空瓶');
-        const grid = el('div','');
-        grid.style.cssText = 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:8px';
-        group.append(grid);
-        for (const bottle of items) {
-          const label = '瓶子 ' + (state.bottles.indexOf(bottle) + 1);
-          const tile = button('', () => { selectedBottleId = bottle.id; render(); });
-          tile.style.cssText = 'min-width:0;padding:5px 0';
-          tile.setAttribute('aria-label', label + (filled ? '，有紙條' : '，空瓶'));
-          tile.title = tile.getAttribute('aria-label');
-          tile.setAttribute('aria-pressed', String(selectedBottleId === bottle.id));
-          if (selectedBottleId === bottle.id) tile.style.borderColor = '#ffda98';
-          const icon = document.createElement('img');
-          icon.alt = '';
-          icon.width = 30;
-          icon.height = 34;
-          const shape = filled ? bagIconShapes.bottles : bagIconShapes.bottles.replace(/<path fill="#ffefcf"[^>]*\/>/, '');
-          icon.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' + shape + '</svg>');
-          tile.append(icon);
-          grid.append(tile);
-        }
+    for (const filled of [true, false]) {
+      const items = state.bottles.filter(b => Boolean(b.text) === filled);
+      if (!items.length) continue;
+      const group = row(filled ? '有紙條' : '空瓶');
+      const grid = el('div','');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin-top:8px';
+      group.append(grid);
+      for (const bottle of items) {
+        const label = '瓶子 ' + (state.bottles.indexOf(bottle) + 1);
+        const tile = button('', () => { selectedBottleId = bottle.id; render(); });
+        tile.style.cssText = 'min-width:0;padding:5px 0';
+        tile.setAttribute('aria-label', label + (filled ? '，有紙條' : '，空瓶'));
+        tile.title = tile.getAttribute('aria-label');
+        tile.setAttribute('aria-pressed', String(selectedBottleId === bottle.id));
+        if (selectedBottleId === bottle.id) tile.style.borderColor = '#ffda98';
+        const icon = document.createElement('img');
+        icon.alt = '';
+        icon.width = 30;
+        icon.height = 34;
+        const shape = filled ? bagIconShapes.bottles : bagIconShapes.bottles.replace(/<path fill="#ffefcf"[^>]*\/>/, '');
+        icon.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' + shape + '</svg>');
+        tile.append(icon);
+        grid.append(tile);
       }
     }
     for (const [i, bottle] of state.bottles.entries()) {
-      if (VB_IS_DEV && selectedBottleId !== bottle.id) continue;
+      if (selectedBottleId !== bottle.id) continue;
       const r = row(`瓶子 ${i+1}`, bottle.text ? '已裝入紙條' : '空瓶');
       if (!bottle.text) {
         tools(r).append(button('選擇紙張', () => {
