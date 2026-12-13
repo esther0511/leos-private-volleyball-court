@@ -1303,9 +1303,47 @@ C
   }
 
   // ====================================
-  // 發出的位置和紙條與背包共用同一筆存檔，重開後可在原處找到。
+  // 發出的位置和紙條與背包共用同一筆存檔，重開後依投出時間推算位置。
+  // A repeatable tidal route, anchored to the launch point and timestamp in the bottle ID.
+  function driftRoute(message) {
+    const route = [{x:message.x, z:message.z}];
+    const phase = Array.from(message.id).reduce((n,c) => (31*n+c.charCodeAt(0))>>>0, 0) / 4294967296 * Math.PI*2;
+    const far = DEV ? -1320 : -430;
+    let heading = Math.PI + .35*Math.sin(phase);
+    for (let i=1; i<=160; i++) {
+      const last = route[i-1];
+      const desired = heading + .025*Math.sin(phase+i*.07);
+      let advanced = false;
+      for (const turn of [0,.35,-.35,.8,-.8,1.5,-1.5,2.4,-2.4,Math.PI]) {
+        const angle = desired + turn;
+        const x = last.x + Math.cos(angle)*.65, z = last.z + Math.sin(angle)*.65;
+        if (x <= far+1 || x >= COAST.begin-1 || Math.abs(z)>=379 ||
+            Math.abs(z-coastCenter(x)) >= halfWidth(x)-1 ||
+            touchesWhale(x,z,.95) || rockCoords.some(([rx,rz,r])=>Math.hypot(x-rx,z-rz)<r+.95)) continue;
+        route.push({x,z});
+        heading = angle;
+        advanced = true;
+        break;
+      }
+      if (!advanced) break;
+    }
+    return route;
+  }
+  function floatWithCurrent(o, now) {
+    const end = o.route.length-1;
+    if (!end) return;
+    const age = Math.max(0,(now-o.launched)/1000);
+    const cycle = (age*.17 + .12*Math.sin(age*.9)) % (2*end);
+    const step = Math.min(cycle,2*end-cycle);
+    const i = Math.min(end-1,Math.floor(step)), a = o.route[i], b = o.route[i+1];
+    o.x = o.root.position.x = a.x+(b.x-a.x)*(step-i);
+    o.z = o.root.position.z = a.z+(b.z-a.z)*(step-i);
+  }
   function addReleased(message, animate) {
     const bottle = makeBottle({ ...message, kind: 'letter', sender: '自己寫的紙條' }, bottles.length);
+    bottle.route = driftRoute(message);
+    const stamp = /^p-([0-9a-z]+)-/.exec(message.id);
+    bottle.launched = stamp ? parseInt(stamp[1],36) : Date.UTC(2026,0,1);
     bottles.push(bottle);
     if (animate) {
       bottle.mode = 'throwing';
@@ -1902,6 +1940,7 @@ C
         continue;
       }
 
+      if (o.route && o.mode === 'idle') floatWithCurrent(o, Date.now());
       // 海面上下浮動
       o.root.position.y =
         .22 +
