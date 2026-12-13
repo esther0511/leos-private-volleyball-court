@@ -522,7 +522,16 @@ document.head.append(boatHudStyle);
           const choices = tools(r);
           const sheets = state.sheets.filter(sheet => sheet.text.trim());
           if (!sheets.length) choices.append(el('p','vb-hint','先在航海日誌裡寫好一張紙條。'));
-          for (const sheet of sheets) choices.append(button(sheet.text.slice(0,36), () => packSheet(sheet, bottle)));
+          for (const sheet of sheets) {
+            const choice = button(sheet.text.slice(0,36), () => packSheet(sheet, bottle));
+            const icon = document.createElement('img');
+            icon.alt = '';
+            icon.width = icon.height = 18;
+            icon.style.cssText = 'vertical-align:middle;margin-inline-end:6px';
+            icon.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">' + bagIconShapes.sheets + '</svg>');
+            choice.prepend(icon);
+            choices.append(choice);
+          }
           r.querySelector('button').disabled = true;
         }));
         continue;
