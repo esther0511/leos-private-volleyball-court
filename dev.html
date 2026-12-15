@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="layout">
-  <iframe id="preview" src="./index.html?vbDev=1&amp;v=bottle-tide" title="排球場開發版預覽"></iframe>
+  <iframe id="preview" src="./index.html?vbDev=1&amp;v=story-catalog" title="排球場開發版預覽"></iframe>
   <aside>
     <div class="sidebar">
     
@@ -156,6 +156,12 @@
 
       </section>
     </div>
+    <section>
+      <h2>漂流瓶預覽</h2>
+      <select id="storyChoice" aria-label="選擇故事漂流瓶" disabled><option>載入中</option></select>
+      <p id="storyPosition"></p>
+      <div id="storyPaper" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;background:#faf1df;color:#28426b;padding:16px;border-radius:10px;line-height:1.7"></div>
+    </section>
     <section>
       <h2>航行配樂</h2>
       <p><a href="https://www.scottbuckley.com.au/library/life-in-silico/">Life in Silico</a> ／ <a href="https://www.scottbuckley.com.au/library/affirmations/">Affirmations</a> — Scott Buckley · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。遊戲版重新壓縮，登船與離船時淡入淡出。</p>
@@ -304,7 +310,29 @@
     }
   }
 
+  const storyChoice = document.querySelector('#storyChoice');
+  let stories = [];
+  function readStory() {
+    const story = stories.find(item => item.id === storyChoice.value);
+    const paper = document.querySelector('#storyPaper');
+    paper.hidden = !story;
+    paper.textContent = story?.text || '';
+    document.querySelector('#storyPosition').textContent = story ? '海圖位置　X ' + story.x + ' ／ Z ' + story.z : '';
+  }
+  function loadStories() {
+    const previous = storyChoice.value;
+    stories = court()?.VBDriftBottles?.storyCatalog?.() || [];
+    storyChoice.replaceChildren();
+    stories.forEach((story,i) => storyChoice.add(new Option((i+1) + ' · ' + story.sender + '　' + story.text.trim().split('\n').at(-1), story.id)));
+    if (stories.some(item => item.id === previous)) storyChoice.value = previous;
+    storyChoice.disabled = !stories.length;
+    if (!stories.length) storyChoice.add(new Option('目前沒有可預覽的信件',''));
+    readStory();
+  }
+  storyChoice.addEventListener('change',readStory);
+  loadStories();
   preview.addEventListener('load', () => {
+    loadStories();
     previewLoaded = true;
     firstDaySynced = false;
     report('場景載入完成，正在檢查功能…');
