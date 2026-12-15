@@ -2096,6 +2096,7 @@ C
   // ====================================
 
   window.VBDriftBottles = {
+    ...(DEV ? { storyCatalog: () => STORY_BOTTLES.map(({id,sender,text,x,z}) => ({id,sender,text,x,z})) } : {}),
     releaseBottle,
     unpackDeckPapers,
     syncDeckPapers,
