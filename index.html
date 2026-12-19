@@ -4505,7 +4505,7 @@ function createSailingMusic(context, master, shore) {
       if (washSource === source) washSource = null;
     };
     source.start(now);
-    washGain.gain.linearRampToValueAtTime(.14, now + 2.3);
+    washGain.gain.linearRampToValueAtTime(VB_IS_DEV ? .056 : .14, now + 2.3);
     washGain.gain.linearRampToValueAtTime(0, now + 4.9);
   }
 
@@ -4541,7 +4541,7 @@ function createSailingMusic(context, master, shore) {
   }
   track.addEventListener('playing', () => { playing = true; mix(aboard); });
   for (const event of ['pause','waiting','error']) {
-    track.addEventListener(event, () => { playing = false; mix(false); });
+    track.addEventListener(event, () => { playing = false; if (!VB_IS_DEV || !aboard) mix(false); });
   }
   if (VB_IS_DEV) track.addEventListener('ended', () => {
     if (!aboard) return;
@@ -4566,7 +4566,7 @@ function createSailingMusic(context, master, shore) {
       mix(aboard && playing);
       if (!aboard) pauseTimer = setTimeout(() => track.pause(), VB_IS_DEV ? 4000 : 3000);
     }
-    if (active && track.paused && !pending && performance.now() >= retryAt) {
+    if (active && !(VB_IS_DEV && track.ended) && track.paused && !pending && performance.now() >= retryAt) {
       pending = true;
       track.play().catch(() => { retryAt = performance.now() + 1500; })
         .finally(() => { pending = false; });
