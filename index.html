@@ -955,12 +955,31 @@ function createSailingStars() {
     });
     sky.add(new T3.Points(geometry, material));
   }
-  sky.scale.setScalar(185);
+  // 航海星空位於日月後方，避免星點穿過月面。
+  sky.scale.setScalar(cam.far * .98);
   sc.add(sky);
   return sky;
 }
 
 let sailingStars;
+
+function positionSailingSun() {
+  // 沿用日夜軌跡的方向，把圓盤放到遠景，船隻不會駛近它。
+  const direction = sun.position.normalize();
+  const distance = cam.far * .9;
+  const depth = distance * cam.getWorldDirection(cameraForward).dot(direction);
+  if (depth <= 0) {
+    sun.visible = false;
+    moonAboveHorizon = false;
+    return;
+  }
+  sun.position.multiplyScalar(distance).add(cam.position);
+  sun.quaternion.copy(cam.quaternion);
+
+  // 依鏡頭深度補償透視，直徑固定為畫面高度的 12%。
+  const viewHeight = 2 * depth * Math.tan(cam.fov * PI / 360);
+  sun.scale.setScalar(viewHeight * .06 / sun.geometry.parameters.radius);
+}
 
 const stars = [];
 const moonSightline = new T3.Vector3();
@@ -1171,6 +1190,7 @@ function skyStep(dt){
   const ti=mixc(a[2],c[2],t).clone();amb.color.copy(ti);sunL.color.copy(ti);sunL.intensity=Lv(3);
   glowV=Lv(4);starV=Lv(5);cloudV=Lv(6);
   const isSun=u>=5&&u<18.5,p=isSun?(u-5)/13.5:(((u<5?u+24:u))-18.5)/10.5,sn=Math.sin(PI*Math.min(1,Math.max(0,p)));
+  sun.scale.setScalar(1);
   sun.position.set(-Math.cos(PI*p)*150,sn*110+2,-90);sun.lookAt(0,0,0);sun.visible=sn>.03;
   moonAboveHorizon = !isSun && sun.visible;
   if(isSun){const [s1,s2,tt]=seg(SC,u);sun.material.color.copy(mixc(s1[1],s2[1],tt))}else sun.material.color.set('#f4f4ff');
@@ -3616,10 +3636,17 @@ for (let i = fallingLeaves.length - 1; i >= 0; i--) {
       else if(t<12){sc2=Math.min(1,(t-10)/2);al=cloudV*.9*sc2;if(t<10.05)q.m.position.set(q.s.x*0,q.m.position.y,q.m.position.z)}
       q.m.scale.set(q.s.x*Math.max(.01,sc2),q.s.y*Math.max(.01,sc2),q.s.z*Math.max(.01,sc2));q.m.material.opacity=al});
     if(o.p>12){o.parts.forEach((q,k)=>q.m.position.set(k*6-9,q.m.position.y,q.m.position.z))}});
+  if (typeof window.vbRoamStep === 'function') window.vbRoamStep(dt);
+  camStep();
+  if (typeof worldSceneCameraStep === 'function') worldSceneCameraStep(dt);
+
+  const sailing = window.VBBoatAccess?.isSailing();
+  if (sailing) positionSailingSun();
   /* stars */
   const moonDistance = moonSightline.subVectors(sun.position, cam.position).length();
   moonSightline.normalize();
-  const moonRadius = Math.atan2(sun.geometry.parameters.radius, moonDistance);
+  const moonRadius = Math.atan2(sun.geometry.parameters.radius * sun.scale.x, moonDistance);
+  const moonEdge = Math.cos(moonRadius);
   const ringInner = Math.cos(1.8 * moonRadius);
   const ringOuter = Math.cos(2.5 * moonRadius);
  
@@ -3640,6 +3667,7 @@ stars.forEach(o => {
     const alignment = starSightline.dot(moonSightline);
     const proximity = sm01(c01((alignment - ringOuter) / (ringInner - ringOuter)));
     moonFade -= proximity * (o.recedeNearMoon ? 1 : 0.15);
+    if (sailing && alignment > moonEdge) moonFade = 0;
   }
  o.s.material.opacity = moonFade * Math.min(
    1,
@@ -3676,22 +3704,10 @@ moveBirthdayStars();
   for(let i=rings.length-1;i>=0;i--){const q=rings[i];q.t+=dt*1.8;q.r.scale.setScalar(1+q.t*5);q.r.material.opacity=Math.max(0,1-q.t);if(q.t>=1){sc.remove(q.r);q.r.geometry.dispose();q.r.material.dispose();rings.splice(i,1)}}
 
   
-  if (typeof window.vbRoamStep === 'function') {
-  window.vbRoamStep(dt);
-}
-
-camStep();
-  if (typeof worldSceneCameraStep === 'function') {
-    worldSceneCameraStep(dt);
-}
-  
   if (typeof worldItemsRenderStep === 'function') {
     worldItemsRenderStep();
   }
   
-  // 航海鏡頭定位後，讓日月圓盤平行於畫面，避免側看時變扁。
-  const sailing = window.VBBoatAccess?.isSailing();
-  if (sailing) sun.quaternion.copy(cam.quaternion);
   // 海上以鏡頭為雲層軌道中心，返岸後回到球場上空。
   for (const cloud of clouds) {
     cloud.g.position.x = Math.cos(cloud.a) * cloud.r + (sailing ? cam.position.x : 0);
