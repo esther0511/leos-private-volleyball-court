@@ -512,7 +512,7 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
     <summary>配樂</summary>
     <a href="https://www.scottbuckley.com.au/library/moonlight/" target="_blank" rel="noopener">Moonlight · Scott Buckley</a><br>
     <a href="https://www.scottbuckley.com.au/library/life-in-silico/" target="_blank" rel="noopener">Life in Silico<br>Scott Buckley</a><br>
-    <a hidden id="affirmationsCredit" href="https://www.scottbuckley.com.au/library/affirmations/" target="_blank" rel="noopener">Affirmations · Scott Buckley</a>
+    <a id="affirmationsCredit" href="https://www.scottbuckley.com.au/library/affirmations/" target="_blank" rel="noopener">Affirmations · Scott Buckley</a>
     <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
   </details>
   </div>
@@ -4436,7 +4436,7 @@ const sfxRecall = () => {};
 /* ===== 背景音樂系統 ===== */
 
 const musicButton = $('#musicToggle');
-if (VB_IS_DEV) document.getElementById('affirmationsCredit').hidden = false;
+
 
 const AudioContextClass =
   window.AudioContext || window.webkitAudioContext;
@@ -4459,7 +4459,7 @@ function createSailingMusic(context, master, shore) {
   track.preload = 'none';
   const playlist = ['./assets/music/life-in-silico.mp3', './assets/music/affirmations.mp3'];
   let song = 0, voyage = -1;
-  track.loop = !VB_IS_DEV;
+  track.loop = false;
   const gain = context.createGain();
   gain.gain.value = 0;
   const tone = context.createBiquadFilter();
@@ -4505,7 +4505,7 @@ function createSailingMusic(context, master, shore) {
       if (washSource === source) washSource = null;
     };
     source.start(now);
-    washGain.gain.linearRampToValueAtTime(VB_IS_DEV ? .056 : .14, now + 2.3);
+    washGain.gain.linearRampToValueAtTime(.056, now + 2.3);
     washGain.gain.linearRampToValueAtTime(0, now + 4.9);
   }
 
@@ -4525,7 +4525,7 @@ function createSailingMusic(context, master, shore) {
       tone.frequency.setValueAtTime(1500, now);
       tone.frequency.exponentialRampToValueAtTime(18000, now + 9);
     } else {
-      if (VB_IS_DEV && !aboard) {
+      if (!aboard) {
         gain.gain.linearRampToValueAtTime(0, now + 3.8);
         shore.gain.linearRampToValueAtTime(.2 + .8 * shore.gain.value, now + 2.2);
         shore.gain.linearRampToValueAtTime(1, now + 6);
@@ -4541,9 +4541,9 @@ function createSailingMusic(context, master, shore) {
   }
   track.addEventListener('playing', () => { playing = true; mix(aboard); });
   for (const event of ['pause','waiting','error']) {
-    track.addEventListener(event, () => { playing = false; if (!VB_IS_DEV || !aboard) mix(false); });
+    track.addEventListener(event, () => { playing = false; if (!aboard) mix(false); });
   }
-  if (VB_IS_DEV) track.addEventListener('ended', () => {
+  track.addEventListener('ended', () => {
     if (!aboard) return;
     song = (song + 1) % playlist.length;
     track.src = playlist[song];
@@ -4551,7 +4551,7 @@ function createSailingMusic(context, master, shore) {
   });
   function update(active) {
     const currentVoyage = window.VBBoatAccess?.voyageNumber;
-    if (VB_IS_DEV && active && currentVoyage !== voyage) {
+    if (active && currentVoyage !== voyage) {
       voyage = currentVoyage;
       song = 0;
       track.src = playlist[0];
@@ -4564,9 +4564,9 @@ function createSailingMusic(context, master, shore) {
       newBoarding = active;
       clearTimeout(pauseTimer);
       mix(aboard && playing);
-      if (!aboard) pauseTimer = setTimeout(() => track.pause(), VB_IS_DEV ? 4000 : 3000);
+      if (!aboard) pauseTimer = setTimeout(() => track.pause(), 4000);
     }
-    if (active && !(VB_IS_DEV && track.ended) && track.paused && !pending && performance.now() >= retryAt) {
+    if (active && !track.ended && track.paused && !pending && performance.now() >= retryAt) {
       pending = true;
       track.play().catch(() => { retryAt = performance.now() + 1500; })
         .finally(() => { pending = false; });
@@ -5727,7 +5727,7 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./cat-model.js"></script>
 <script src="./world-items.js?v=whale-reef"></script>
 <script src="./boat-cabin.js?v=bottle-tide"></script>
-<script src="./drift-bottles.js?v=story-catalog"></script>
+<script src="./drift-bottles.js?v=2c4be315"></script>
 <script src="./seabird.js?v=reply-name"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=shed-entire-cap-live"></script>
