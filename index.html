@@ -4547,7 +4547,7 @@ function createSailingMusic(context, master, shore) {
     if (!aboard) return;
     song = (song + 1) % playlist.length;
     track.src = playlist[song];
-    update(true);
+    if (musicAudible()) update(true);
   });
   function update(active) {
     const currentVoyage = window.VBBoatAccess?.voyageNumber;
@@ -4568,11 +4568,13 @@ function createSailingMusic(context, master, shore) {
     }
     if (active && !track.ended && track.paused && !pending && performance.now() >= retryAt) {
       pending = true;
-      track.play().catch(() => { retryAt = performance.now() + 1500; })
+      track.play().catch(error => {
+        if (error.name !== 'AbortError') retryAt = performance.now() + 1500;
+      })
         .finally(() => { pending = false; });
     }
   }
-  return update;
+  return { update, pause: () => track.pause() };
 }
 let nightBuffer = null, nightSource = null, nightLoading = false;
 let nightRetryAfter = 0, nightOffset = 0, nightStartedAt = 0;
@@ -4784,7 +4786,7 @@ function beginBirthdayMusic() {
   }
 
 
-  sailingMusic?.(false);
+  sailingMusic?.update(false);
   pauseNightAfterFade();
 
   // 原本音樂漸弱
@@ -4956,7 +4958,7 @@ function scheduleMusic() {
   // 分頁休眠後從現在接奏，跳過已經錯過的音符。
   if (nextMusicTime < musicCtx.currentTime) nextMusicTime = musicCtx.currentTime + 0.02;
   updateNightMix();
-  sailingMusic?.(Boolean(window.VBBoatAccess?.isSailing()));
+  sailingMusic?.update(Boolean(window.VBBoatAccess?.isSailing()));
   if (nightMix === 1) {
     nextMusicTime = musicCtx.currentTime + 0.08;
     return;
@@ -5021,7 +5023,8 @@ async function startMusic() {
   ensureMusicContext();
 
   try {
-    if (musicCtx.state !== 'running') await musicCtx.resume();
+    // 快速連按時，前一次暫停可能仍在排隊。
+    await musicCtx.resume();
   } catch (e) {
     return;
   }
@@ -5045,8 +5048,7 @@ musicMaster.gain.setTargetAtTime(
   0.4
 );
 
-  musicStep = 0;
-  nextMusicTime = now + 0.08;
+  if (nextMusicTime <= now) nextMusicTime = now + 0.08;
 
   scheduleMusic();
 
@@ -5067,9 +5069,16 @@ function stopMusic() {
 
   if (!musicCtx || !musicMaster) return;
 
+  // 凍結已排程的音符和夜曲。航海音檔有獨立的播放時鐘，需同步暫停。
+  if (!bday.active) {
+    sailingMusic?.pause();
+    musicCtx.suspend().catch(() => applyMusicVolume());
+    return;
+  }
+
   const now = musicCtx.currentTime;
 
-  sailingMusic?.(false);
+  sailingMusic?.update(false);
   pauseNightAfterFade();
 
   // 音樂柔和地淡出
@@ -5592,7 +5601,7 @@ for (const slider of [musicVolume, sfxVolume]) {
 
     clearTimeout(musicHideTimer);
 
-    if (slider === musicVolume) {
+    if (slider === musicVolume && musicAudible()) {
       prepareMusicAudio();
     }
 
