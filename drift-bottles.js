@@ -146,6 +146,16 @@
   sc.add(ocean);
   ocean.userData.seaSurface = true;
 
+  // 在地面下方補齊視野內的海水，航行邊界仍由原本的海岸線決定。
+  const openSea = new T3.Mesh(
+    new T3.PlaneGeometry(cam.far * 4, cam.far * 4),
+    new T3.MeshBasicMaterial({ color: ocean.material.color, depthWrite: false })
+  );
+  openSea.rotation.x = -Math.PI / 2;
+  openSea.renderOrder = -10;
+  openSea.visible = false;
+  sc.add(openSea);
+
   // ====================================
   // 三、沙岸與濕沙
   // ====================================
@@ -544,6 +554,8 @@ const wet = [
     const open = !!boat.unlocked;
 
     ocean.visible = open;
+    openSea.visible = open && access.isSailing();
+    if (openSea.visible) openSea.position.set(cam.position.x, -.1, cam.position.z);
     rockGroup.visible = open;
 
     // 防止舊矩形水面重新出現。
@@ -1598,6 +1610,8 @@ C
   const raycast = new T3.Raycaster();
   const xy = new T3.Vector2();
   const canvas = cv;
+  const cloudGroups = clouds.map(cloud => cloud.g);
+  const cloudBlockers = [boat.root, rockGroup, ...horizonHills];
 
   function pickStage3(e) {
 
@@ -1653,6 +1667,20 @@ C
       ) {
         return obj;
       }
+    }
+
+    // 甲板與漂流瓶優先。按下與放開可落在同一朵雲的不同部分。
+    const cloudHit = raycast.intersectObjects(cloudGroups, true)
+      .find(({object}) => object.parent.visible && object.visible && object.material.opacity > .01);
+    if (cloudHit) {
+      const blocked = raycast.intersectObjects(cloudBlockers, true).some(({object, distance}) => {
+        if (distance >= cloudHit.distance || !object.material.visible || object.material.opacity <= .01) return false;
+        for (let node = object; node; node = node.parent) {
+          if (!node.visible) return false;
+        }
+        return true;
+      });
+      if (!blocked) return cloudHit.object.parent;
     }
 
     return null;

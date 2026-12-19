@@ -935,6 +935,33 @@ const sparkleTexture = (() => {
   return new T3.CanvasTexture(canvas);
 })();
 
+// 航海時以鏡頭為中心，讓遠離球場的海域也看得到星光。
+function createSailingStars() {
+  const sky = new T3.Group();
+  for (let layer = 0; layer < 3; layer++) {
+    const positions = [];
+    for (let i = 0; i < 220; i++) {
+      const angle = (i + Math.random()) * 2 * Math.PI / 220;
+      const height = 0.025 + 0.975 * Math.pow(Math.random(), 1.6);
+      const radius = Math.sqrt(1 - height * height);
+      positions.push(radius * Math.cos(angle), height, radius * Math.sin(angle));
+    }
+    const geometry = new T3.BufferGeometry();
+    geometry.setAttribute('position', new T3.Float32BufferAttribute(positions, 3));
+    const material = new T3.PointsMaterial({
+      map: skyTinyDotTex, color: [0xcce4ff, 0xffffff, 0xfff5db][layer],
+      size: 1.25 + layer * 0.4, sizeAttenuation: false,
+      transparent: true, depthWrite: false, fog: false
+    });
+    sky.add(new T3.Points(geometry, material));
+  }
+  sky.scale.setScalar(185);
+  sc.add(sky);
+  return sky;
+}
+
+let sailingStars;
+
 const stars = [];
 const moonSightline = new T3.Vector3();
 const starSightline = new T3.Vector3();
@@ -3583,7 +3610,7 @@ for (let i = fallingLeaves.length - 1; i >= 0; i--) {
 }
 
   /* clouds */
-  clouds.forEach(o=>{o.a+=dt*.004;o.g.position.x=Math.cos(o.a)*o.r;o.g.position.z=Math.sin(o.a)*o.r;o.p+=dt;
+  clouds.forEach(o=>{o.a+=dt*.004;o.p+=dt;
     o.parts.forEach(q=>{const t=o.p;let sc2=1,al=cloudV*.9;
       if(t<10){const e=Math.min(1,t/1.2);q.m.position.x+=q.v.x*dt*(1-e)*2;q.m.position.z+=q.v.z*dt*(1-e)*2;sc2=t<1.4?1-t/1.4:0;al=t<1.4?al*(1-t/1.4):0}
       else if(t<12){sc2=Math.min(1,(t-10)/2);al=cloudV*.9*sc2;if(t<10.05)q.m.position.set(q.s.x*0,q.m.position.y,q.m.position.z)}
@@ -3663,8 +3690,22 @@ camStep();
   }
   
   // 航海鏡頭定位後，讓日月圓盤平行於畫面，避免側看時變扁。
-  if (window.VBBoatAccess?.isSailing()) {
-    sun.quaternion.copy(cam.quaternion);
+  const sailing = window.VBBoatAccess?.isSailing();
+  if (sailing) sun.quaternion.copy(cam.quaternion);
+  // 海上以鏡頭為雲層軌道中心，返岸後回到球場上空。
+  for (const cloud of clouds) {
+    cloud.g.position.x = Math.cos(cloud.a) * cloud.r + (sailing ? cam.position.x : 0);
+    cloud.g.position.z = Math.sin(cloud.a) * cloud.r + (sailing ? cam.position.z : 0);
+  }
+  if (sailing && starV > 0) {
+    if (!sailingStars) sailingStars = createSailingStars();
+    sailingStars.visible = true;
+    sailingStars.position.copy(cam.position);
+    sailingStars.children.forEach((layer, i) => {
+      layer.material.opacity = starV * (0.79 + 0.16 * Math.sin(clk * 1.4 + i * 2));
+    });
+  } else if (sailingStars) {
+    sailingStars.visible = false;
   }
   R.render(sc, cam);
   requestAnimationFrame(frame);
@@ -5740,7 +5781,7 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./cat-model.js"></script>
 <script src="./world-items.js?v=whale-view1"></script>
 <script src="./boat-cabin.js?v=bottle-tide"></script>
-<script src="./drift-bottles.js?v=2c4be315"></script>
+<script src="./drift-bottles.js?v=sea-sky-1"></script>
 <script src="./seabird.js?v=reply-name"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=shed-entire-cap-live"></script>

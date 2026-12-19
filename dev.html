@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="layout">
-  <iframe id="preview" src="./index.html?vbDev=1&amp;v=whale-view1" aria-label="排球場開發版預覽"></iframe>
+  <iframe id="preview" src="./index.html?vbDev=1&amp;v=sea-sky-1" aria-label="排球場開發版預覽"></iframe>
   <aside>
     <div class="sidebar">
     
@@ -237,59 +237,6 @@
     return g?.document.querySelector('#c')?.dataset.rendered === 'true';
   }
 
-  // 只在開發者預覽的同源遊戲頁面安裝星空，沿用場景內的鏡頭與日夜亮度。
-  function installSailingSky(g) {
-    if (g.document.getElementById('sailing-sky-preview')) return;
-    const script = g.document.createElement('script');
-    script.id = 'sailing-sky-preview';
-    script.textContent = `(() => {
-  // 航海時以鏡頭為中心，讓遠離球場的海域也看得到星光。
-  function createSailingStars() {
-    const sky = new T3.Group();
-    for (let layer = 0; layer < 3; layer++) {
-      const positions = [];
-      for (let i = 0; i < 220; i++) {
-        const angle = (i + Math.random()) * 2 * Math.PI / 220;
-        const height = 0.025 + 0.975 * Math.pow(Math.random(), 1.6);
-        const radius = Math.sqrt(1 - height * height);
-        positions.push(radius * Math.cos(angle), height, radius * Math.sin(angle));
-      }
-      const geometry = new T3.BufferGeometry();
-      geometry.setAttribute('position', new T3.Float32BufferAttribute(positions, 3));
-      const material = new T3.PointsMaterial({
-        map: skyTinyDotTex, color: [0xcce4ff, 0xffffff, 0xfff5db][layer],
-        size: 1.25 + layer * 0.4, sizeAttenuation: false,
-        transparent: true, depthWrite: false, fog: false
-      });
-      sky.add(new T3.Points(geometry, material));
-    }
-    sky.scale.setScalar(185);
-    sc.add(sky);
-    return sky;
-  }
-
-  let sailingStars;
-
-  function updateSailingStars(time) {
-    const clk = time / 1000;
-    if (VB_IS_DEV && starV > 0 && window.VBBoatAccess?.isSailing()) {
-      if (!sailingStars) sailingStars = createSailingStars();
-      sailingStars.visible = true;
-      sailingStars.position.copy(cam.position);
-      sailingStars.children.forEach((layer, i) => {
-        layer.material.opacity = starV * (0.79 + 0.16 * Math.sin(clk * 1.4 + i * 2));
-      });
-    } else if (sailingStars) {
-      sailingStars.visible = false;
-    }
-
-    requestAnimationFrame(updateSailingStars);
-  }
-  requestAnimationFrame(updateSailingStars);
-})();`;
-    g.document.body.appendChild(script);
-  }
-
   function checkConnection() {
     const g = court();
     const scene = sceneReady(g);
@@ -316,7 +263,6 @@
     document.querySelector('#timeApply').disabled = !scene;
     if (!previewLoaded) return;
 
-    if (scene && items) installSailingSky(g);
     if (scene && items && !firstDaySynced) {
       firstDaySynced = true;
       try {
