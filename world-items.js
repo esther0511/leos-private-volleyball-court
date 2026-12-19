@@ -5455,6 +5455,28 @@ if (
   // ===== 日後替換手繪外觀的接口 =====
   // 供船艙模組讀取帆船模型與航行狀態
 window.VBBoatAccess = {
+  ...(VB_IS_DEV ? { previewWhale() {
+    if (window.VBDriftBottles?.isReading()) return false;
+    const boat = byId.get('sailboat');
+    if (!boat.unlocked || boat.pending) return false;
+    window.VBBoatCabin?.hide();
+    if (organizing) toggleOrganizer();
+    if (boat.arrival) finishArrival(boat);
+    if (cameraMode !== 'boat') voyageNumber++;
+    pressed.clear();
+    boatSpeed = 0;
+    boatHeading = -Math.PI / 2;
+    // Broadside, 25 units east of the fixed reef in drift-bottles.js.
+    boat.x = -1175 + 25;
+    boat.z = 128 + 1;
+    boat.root.position.set(boat.x, .1, boat.z);
+    boat.art.rotation.set(0, -boatHeading, 0);
+    Object.assign(deckLook, { th: .34, ph: .93, tilt: .46 });
+    cameraMode = 'boat';
+    viewMix = 1;
+    updateBoatControls();
+    return true;
+  } } : {}),
   getObject: () => byId.get('sailboat'),
 
   isSailing: () => cameraMode === 'boat',
