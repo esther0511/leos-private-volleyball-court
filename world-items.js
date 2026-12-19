@@ -2265,7 +2265,7 @@ window.worldBirthdayCatReaction = () => {
   // ===== 第 30 天：水域與小帆船 =====
 
   const ARRIVAL_ROUTE = { x: -72, z: 14, rx: 55, rz: 48 };
-  const SEA = { shoreX: -20.5, farX: VB_IS_DEV ? -1320 : -430, zLimit: 380 };
+  const SEA = Object.freeze({ shoreX: -20.5, farX: VB_IS_DEV ? -1320 : -430, zLimit: 380 });
   let voyageNumber = 0;
   const SEA_WIDTH = 1100;
   const water = new T3.Mesh(
@@ -2490,6 +2490,7 @@ window.worldBirthdayCatReaction = () => {
 
   let currentDay = -1;
   let viewMix = 0;
+  let returningFromSea = false;
   let clock = 0;
 
   const pressed = new Set();
@@ -3427,6 +3428,8 @@ const p = nearest(
 
   function leaveBoat() {
     if (cameraMode !== 'boat') return;
+    returningFromSea = true;
+    window.VBDriftBottles?.closeReader();
     const boat = byId.get('sailboat');
     [boat.x, boat.z] = POS.sailboat;
     boat.root.position.set(boat.x, .1, boat.z);
@@ -4801,6 +4804,7 @@ window.setWorldPreviewDay = day => {
     n > 365
   ) return;
 
+  if (cameraMode === 'boat' && n < 30) leaveBoat();
   const readyInScene = n === 10 || n === 14;
   if (readyInScene) {
     window.worldExitSpecialView();
@@ -5382,6 +5386,7 @@ if (
       (goal - viewMix) *
       Math.min(1, dt * 4.5);
 
+    if (mode !== 'orbit' || viewMix < .001) returningFromSea = false;
     if (viewMix < .001) return;
 
     const p = new T3.Vector3();
@@ -5480,6 +5485,8 @@ window.VBBoatAccess = {
   getObject: () => byId.get('sailboat'),
 
   isSailing: () => cameraMode === 'boat',
+  hasSeaView: () => cameraMode === 'boat' || returningFromSea,
+  bounds: SEA,
   get voyageNumber() { return voyageNumber; },
 
   lookAround: (dx, dy) => applyOrbitDrag(deckLook, dx, dy),

@@ -63,7 +63,7 @@
 
   const COAST = {
     begin: -25.5,
-    far: DEV ? -1370 : -470,
+    far: access.bounds.farX - 50,
     middle: 14
   };
 
@@ -554,7 +554,7 @@ const wet = [
     const open = !!boat.unlocked;
 
     ocean.visible = open;
-    openSea.visible = open && access.isSailing();
+    openSea.visible = open && access.hasSeaView();
     if (openSea.visible) openSea.position.set(cam.position.x, -.1, cam.position.z);
     rockGroup.visible = open;
 
@@ -1310,12 +1310,26 @@ C
   }
 
   // ====================================
-  // 發出的位置和紙條與背包共用同一筆存檔，重開後依投出時間推算位置。
-  // A repeatable tidal route, anchored to the launch point and timestamp in the bottle ID.
+  function clearOfShoreAndRocks(x, z) {
+    return x < COAST.begin - .5 && Math.abs(z - coastCenter(x)) < halfWidth(x) - 1 &&
+      !touchesWhale(x, z, 1.05) &&
+      !rockCoords.some(([rx, rz, r]) => Math.hypot(x - rx, z - rz) < r + 1.05);
+  }
+
+  function reachableWater(x, z) {
+    const {farX, zLimit} = access.bounds;
+    return x > farX + 1 && Math.abs(z) < zLimit - 1 && clearOfShoreAndRocks(x, z);
+  }
+
+  // 舊存檔可能把瓶子投到航行界線外。只校正漂流起點，保留原文與投放時間。
   function driftRoute(message) {
-    const route = [{x:message.x, z:message.z}];
+    const {farX, zLimit} = access.bounds;
+    const startX = T3.MathUtils.clamp(message.x, farX + 1.1, COAST.begin - 1);
+    const startZ = T3.MathUtils.clamp(message.z,
+      Math.max(-zLimit, shoreZ(startX, -1)) + 1.1,
+      Math.min(zLimit, shoreZ(startX, 1)) - 1.1);
+    const route = [{x:startX, z:startZ}];
     const phase = Array.from(message.id).reduce((n,c) => (31*n+c.charCodeAt(0))>>>0, 0) / 4294967296 * Math.PI*2;
-    const far = DEV ? -1320 : -430;
     let heading = Math.PI + .35*Math.sin(phase);
     for (let i=1; i<=160; i++) {
       const last = route[i-1];
@@ -1324,9 +1338,7 @@ C
       for (const turn of [0,.35,-.35,.8,-.8,1.5,-1.5,2.4,-2.4,Math.PI]) {
         const angle = desired + turn;
         const x = last.x + Math.cos(angle)*.65, z = last.z + Math.sin(angle)*.65;
-        if (x <= far+1 || x >= COAST.begin-1 || Math.abs(z)>=379 ||
-            Math.abs(z-coastCenter(x)) >= halfWidth(x)-1 ||
-            touchesWhale(x,z,.95) || rockCoords.some(([rx,rz,r])=>Math.hypot(x-rx,z-rz)<r+.95)) continue;
+        if (!reachableWater(x, z)) continue;
         route.push({x,z});
         heading = angle;
         advanced = true;
@@ -1349,6 +1361,8 @@ C
   function addReleased(message, animate) {
     const bottle = makeBottle({ ...message, kind: 'letter', sender: '自己寫的紙條' }, bottles.length);
     bottle.route = driftRoute(message);
+    bottle.x = bottle.root.position.x = bottle.route[0].x;
+    bottle.z = bottle.root.position.z = bottle.route[0].z;
     const stamp = /^p-([0-9a-z]+)-/.exec(message.id);
     bottle.launched = stamp ? parseInt(stamp[1],36) : Date.UTC(2026,0,1);
     bottles.push(bottle);
@@ -1370,9 +1384,7 @@ C
     for (const offset of [.34, -.34, .9, -.9, 1.6, -1.6, Math.PI]) {
       const x = boat.x + 3.8 * Math.cos(heading + offset);
       const z = boat.z + 3.8 * Math.sin(heading + offset);
-      if (x >= COAST.begin - .5 || x < COAST.far + 1 ||
-          Math.abs(z - coastCenter(x)) >= halfWidth(x) - .45 ||
-          touchesWhale(x, z, .6) || rockCoords.some(([rx, rz, r]) => Math.hypot(x-rx, z-rz) < r + .6)) continue;
+      if (!reachableWater(x, z)) continue;
       const message = cabin.launchMessage(id, x, z);
       if (!message) return false;
       cabin.hide();
@@ -1610,8 +1622,8 @@ C
   const raycast = new T3.Raycaster();
   const xy = new T3.Vector2();
   const canvas = cv;
-  const cloudGroups = clouds.map(cloud => cloud.g);
-  const cloudBlockers = [boat.root, rockGroup, ...horizonHills];
+  const skyTargets = [sun, ...clouds.map(cloud => cloud.g), ...stars.slice(0, 70).map(star => star.s)];
+  const skyBlockers = [boat.root, rockGroup, ...horizonHills];
 
   function pickStage3(e) {
 
@@ -1670,17 +1682,22 @@ C
     }
 
     // 甲板與漂流瓶優先。按下與放開可落在同一朵雲的不同部分。
-    const cloudHit = raycast.intersectObjects(cloudGroups, true)
-      .find(({object}) => object.parent.visible && object.visible && object.material.opacity > .01);
-    if (cloudHit) {
-      const blocked = raycast.intersectObjects(cloudBlockers, true).some(({object, distance}) => {
-        if (distance >= cloudHit.distance || !object.material.visible || object.material.opacity <= .01) return false;
+    const rainbow = window.vbRainbowHit;
+    const targets = rainbow ? [...skyTargets, rainbow] : skyTargets;
+    const skyHit = raycast.intersectObjects(targets, true)
+      .find(({object}) => object.parent.visible && object.visible &&
+        (object === rainbow || object.material.opacity > .01));
+    if (skyHit) {
+      const blocked = raycast.intersectObjects(skyBlockers, true).some(({object, distance}) => {
+        if (distance >= skyHit.distance || !object.material.visible || object.material.opacity <= .01) return false;
         for (let node = object; node; node = node.parent) {
           if (!node.visible) return false;
         }
         return true;
       });
-      if (!blocked) return cloudHit.object.parent;
+      if (!blocked) {
+        return skyHit.object.userData.act ? skyHit.object : skyHit.object.parent;
+      }
     }
 
     return null;
@@ -2070,25 +2087,7 @@ C
         !boat.arrival
       ) {
 
-        const inside =
-          boat.x < COAST.begin - .5 &&
-          Math.abs(
-            boat.z - coastCenter(boat.x)
-          ) < halfWidth(boat.x) - 1;
-
-        const rock = touchesWhale(boat.x, boat.z, 1.05) ||
-          rockCoords.some(
-            ([x, z, r]) =>
-              Math.hypot(
-                boat.x - x,
-                boat.z - z
-              ) < r + 1.05
-          );
-
-        if (
-          !inside ||
-          rock
-        ) {
+        if (!clearOfShoreAndRocks(boat.x, boat.z)) {
 
           boat.x = prevX;
           boat.z = prevZ;
@@ -2111,6 +2110,7 @@ C
 
   window.VBDriftBottles = {
     ...(DEV ? { storyCatalog: () => STORY_BOTTLES.map(({id,sender,text,x,z}) => ({id,sender,text,x,z})) } : {}),
+    closeReader,
     releaseBottle,
     unpackDeckPapers,
     syncDeckPapers,

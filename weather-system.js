@@ -276,6 +276,19 @@ rainbowHit.userData.act = () => {
 
 sc.add(rainbowHit);
 hitList.push(rainbowHit);
+window.vbRainbowHit = rainbowHit;
+
+const rainbowAnchor = new T3.Vector3();
+function followRainbow() {
+  if (!weatherRainbow.visible) return;
+  for (const target of [weatherRainbow, rainbowHit]) {
+    target.position.x += cam.position.x - rainbowAnchor.x;
+    target.position.z += cam.position.z - rainbowAnchor.z;
+    target.position.y = window.VBBoatAccess?.hasSeaView() ? .045 : -12;
+  }
+  rainbowAnchor.copy(cam.position);
+}
+window.vbFollowRainbow = followRainbow;
 // 彩虹位於山後，依雲底在玩家眼中的仰角決定大小。
 function positionRainbowInSky(framePreview = false) {
   let lowest = null;
@@ -297,8 +310,11 @@ function positionRainbowInSky(framePreview = false) {
   if (bearing.lengthSq() < .0001) bearing.set(0, 0, -1);
   bearing.normalize();
   const center = bearing.clone().multiplyScalar(155);
-  center.y = -12;
-  const depth = Math.hypot(center.x - cam.position.x, center.z - cam.position.z);
+  const atSea = window.VBBoatAccess?.hasSeaView();
+  center.y = atSea ? .045 : -12;
+  rainbowAnchor.copy(cam.position);
+  const depth = atSea ? 155 :
+    Math.hypot(center.x - cam.position.x, center.z - cam.position.z);
   let topY = center.y + rainbowRadius * 1.8;
   if (lowest) {
     const dx = lowest.x - cam.position.x, dz = lowest.z - cam.position.z;

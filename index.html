@@ -935,33 +935,12 @@ const sparkleTexture = (() => {
   return new T3.CanvasTexture(canvas);
 })();
 
-// 航海時以鏡頭為中心，讓遠離球場的海域也看得到星光。
-function createSailingStars() {
-  const sky = new T3.Group();
-  for (let layer = 0; layer < 3; layer++) {
-    const positions = [];
-    for (let i = 0; i < 220; i++) {
-      const angle = (i + Math.random()) * 2 * Math.PI / 220;
-      const height = 0.025 + 0.975 * Math.pow(Math.random(), 1.6);
-      const radius = Math.sqrt(1 - height * height);
-      positions.push(radius * Math.cos(angle), height, radius * Math.sin(angle));
-    }
-    const geometry = new T3.BufferGeometry();
-    geometry.setAttribute('position', new T3.Float32BufferAttribute(positions, 3));
-    const material = new T3.PointsMaterial({
-      map: skyTinyDotTex, color: [0xcce4ff, 0xffffff, 0xfff5db][layer],
-      size: 1.25 + layer * 0.4, sizeAttenuation: false,
-      transparent: true, depthWrite: false, fog: false
-    });
-    sky.add(new T3.Points(geometry, material));
-  }
-  // 航海星空位於日月後方，避免星點穿過月面。
-  sky.scale.setScalar(cam.far * .98);
-  sc.add(sky);
-  return sky;
-}
-
-let sailingStars;
+// 球場和海上共用一片星空。移到遠景時，距離與星點尺寸等比例縮放。
+const starField = new T3.Group();
+const starDistance = 185;
+const courtStarCount = 530;
+const horizonStarCount = 130;
+sc.add(starField);
 
 function positionSailingSun() {
   // 沿用日夜軌跡的方向，把圓盤放到遠景，船隻不會駛近它。
@@ -986,13 +965,19 @@ const moonSightline = new T3.Vector3();
 const starSightline = new T3.Vector3();
 let moonAboveHorizon = false;
 
-for (let i = 0; i < 530; i++) {
+for (let i = 0; i < courtStarCount + horizonStarCount; i++) {
+  const horizon = i >= courtStarCount;
 
   const d = new T3.Vector3(
     rnd(-1, 1),
     rnd(0.12, 1),
     rnd(-1, 1)
-  ).normalize().multiplyScalar(185);
+  );
+  if (horizon) {
+    const angle = (i - courtStarCount + Math.random()) * 2 * PI / horizonStarCount;
+    d.set(Math.cos(angle), rnd(.025, .16), Math.sin(angle));
+  }
+  d.normalize().multiplyScalar(starDistance);
 
   // 星點位置隨機生成。每十顆分配兩顆淡藍、一顆暖黃。
   const tintSlot = i % 10;
@@ -1018,6 +1003,7 @@ s.scale.set(baseSize, baseSize, 1);
   s,
   pop: 0,
   ph: rnd(0, 6),
+  horizon,
   recedeNearMoon: i >= 70 && (i - 70) % 6 === 0,
   halo: null,
 
@@ -1050,11 +1036,11 @@ s.scale.set(baseSize, baseSize, 1);
       o.halo.position.copy(s.position);
       o.halo.scale.set(4.5, 4.5, 1);
 
-      sc.add(o.halo);
+      starField.add(o.halo);
     }
   };
 
-  sc.add(s);
+  starField.add(s);
   stars.push(o);
   // 只保留原本 70 顆星星的點擊互動
 if (i < 70) hitList.push(s);
@@ -1279,7 +1265,9 @@ addEventListener('resize',resize);resize();
 const ray=new T3.Raycaster(),m2=new T3.Vector2(),cv=$('#c'),plane=new T3.Plane(new T3.Vector3(0,1,0),-1.6),pt=new T3.Vector3();
 const ndc=e=>m2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
 function pick(e){ndc(e);ray.setFromCamera(m2,cam);
-  for(const x of ray.intersectObjects(hitList,true)){let o=x.object;while(o&&!o.userData.act&&!o.userData.block)o=o.parent;if(o)return o.userData.act?o:null}return null}
+  for(const x of ray.intersectObjects(hitList,true)){
+    if (!x.object.visible || (x.object.isSprite && x.object.material.opacity <= .01)) continue;
+    let o=x.object;while(o&&!o.userData.act&&!o.userData.block)o=o.parent;if(o)return o.userData.act?o:null}return null}
 const ptrs=new Map();let st=null,pinch=0;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);$('#tip').style.opacity=0;
   if(ptrs.size===2){const [p,q]=[...ptrs.values()];pinch=Math.hypot(p[0]-q[0],p[1]-q[1]);st=null;return}
@@ -2702,7 +2690,7 @@ function buildBirthdayStars() {
   });
 
   // 使用原有天空裡較小的星星
-  const pool = stars.slice(70);
+  const pool = stars.slice(70, courtStarCount);
 
   const count = Math.min(
     pool.length,
@@ -3640,17 +3628,31 @@ for (let i = fallingLeaves.length - 1; i >= 0; i--) {
   camStep();
   if (typeof worldSceneCameraStep === 'function') worldSceneCameraStep(dt);
 
-  const sailing = window.VBBoatAccess?.isSailing();
-  if (sailing) positionSailingSun();
+  window.vbFollowRainbow?.();
+  const seaView = window.VBBoatAccess?.hasSeaView() ?? false;
+  if (seaView) {
+    positionSailingSun();
+    starField.position.copy(cam.position);
+    starField.scale.setScalar(cam.far * .98 / starDistance);
+  } else {
+    starField.position.set(0, 0, 0);
+    starField.scale.setScalar(1);
+  }
   /* stars */
   const moonDistance = moonSightline.subVectors(sun.position, cam.position).length();
   moonSightline.normalize();
   const moonRadius = Math.atan2(sun.geometry.parameters.radius * sun.scale.x, moonDistance);
-  const moonEdge = Math.cos(moonRadius);
+
   const ringInner = Math.cos(1.8 * moonRadius);
   const ringOuter = Math.cos(2.5 * moonRadius);
  
 stars.forEach(o => {
+  o.s.visible = (!o.horizon || seaView) && (starV > 0 || bday.active);
+  if (o.halo) o.halo.visible = o.s.visible;
+  if (!o.s.visible) {
+    o.pop = 0;
+    return;
+  }
 
   // 點擊效果約持續一秒
   if (o.pop > 0) {
@@ -3663,11 +3665,12 @@ stars.forEach(o => {
 
   let moonFade = 1;
   if (moonAboveHorizon && !o.birthdayTarget) {
-    starSightline.subVectors(o.s.position, cam.position).normalize();
+    if (seaView) starSightline.copy(o.s.position).normalize();
+    else starSightline.subVectors(o.s.position, cam.position).normalize();
     const alignment = starSightline.dot(moonSightline);
     const proximity = sm01(c01((alignment - ringOuter) / (ringInner - ringOuter)));
     moonFade -= proximity * (o.recedeNearMoon ? 1 : 0.15);
-    if (sailing && alignment > moonEdge) moonFade = 0;
+
   }
  o.s.material.opacity = moonFade * Math.min(
    1,
@@ -3710,18 +3713,8 @@ moveBirthdayStars();
   
   // 海上以鏡頭為雲層軌道中心，返岸後回到球場上空。
   for (const cloud of clouds) {
-    cloud.g.position.x = Math.cos(cloud.a) * cloud.r + (sailing ? cam.position.x : 0);
-    cloud.g.position.z = Math.sin(cloud.a) * cloud.r + (sailing ? cam.position.z : 0);
-  }
-  if (sailing && starV > 0) {
-    if (!sailingStars) sailingStars = createSailingStars();
-    sailingStars.visible = true;
-    sailingStars.position.copy(cam.position);
-    sailingStars.children.forEach((layer, i) => {
-      layer.material.opacity = starV * (0.79 + 0.16 * Math.sin(clk * 1.4 + i * 2));
-    });
-  } else if (sailingStars) {
-    sailingStars.visible = false;
+    cloud.g.position.x = Math.cos(cloud.a) * cloud.r + (seaView ? cam.position.x : 0);
+    cloud.g.position.z = Math.sin(cloud.a) * cloud.r + (seaView ? cam.position.z : 0);
   }
   R.render(sc, cam);
   requestAnimationFrame(frame);
@@ -5795,12 +5788,12 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <!-- 第四階段：場邊物件 -->
 <script src="./court-counts.js?v=exact-totals"></script>
 <script src="./cat-model.js"></script>
-<script src="./world-items.js?v=whale-view1"></script>
-<script src="./boat-cabin.js?v=bottle-tide"></script>
-<script src="./drift-bottles.js?v=sea-sky-1"></script>
+<script src="./world-items.js?v=shared-sky-1"></script>
+<script src="./boat-cabin.js?v=shared-sky-1"></script>
+<script src="./drift-bottles.js?v=shared-sky-1"></script>
 <script src="./seabird.js?v=reply-name"></script>
 <script src="./roam-controls.js"></script>
 <script src="./island-season.js?v=shed-entire-cap-live"></script>
-<script src="./weather-system.js"></script>
+<script src="./weather-system.js?v=shared-sky-1"></script>
 </body>
 </html>

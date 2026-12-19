@@ -120,7 +120,7 @@ From 啟航前的 L`;
     sheets: validSheets,
     pageCapacity,
     pagesRemaining: pageCapacity - used,
-    // 預留未來漂流瓶模組的收藏資料；此階段不生成故事瓶。
+    // 沿用漂流瓶與回信共用的收藏資料。
     letters: Array.isArray(saved.letters) ? saved.letters.filter(l => l && typeof l === 'object' && typeof l.text === 'string').slice(0, 100)
       .map(l => ({ id: limit(l.id,70), text: limit(l.text,4000), sender: limit(l.sender,100) })) : [],
     bottles: Array.isArray(saved.bottles) ? saved.bottles.filter(b => b && typeof b === 'object' && typeof b.id === 'string').slice(0, 100)
@@ -400,6 +400,23 @@ document.head.append(boatHudStyle);
   function renderFirstLetter() {
     content.append(el('div','vb-paper vb-voyage-ink',FIRST_LETTER_TEXT));
   }
+  function renderLetters() {
+    if (!state.letters.length) {
+      hint('收藏的漂流瓶信件和回信會放在這裡。');
+      return;
+    }
+    for (const letter of [...state.letters].reverse()) {
+      const details = el('details', 'vb-row');
+      const preview = letter.text.trim().replace(/\s+/g, ' ');
+      const label = preview.length > 24 ? preview.slice(0, 24) + '…' : preview;
+      const summary = el('summary', '', label);
+      details.addEventListener('toggle', () => {
+        summary.textContent = details.open ? '收起信件' : label;
+      });
+      details.append(summary, el('div', 'vb-paper', letter.text));
+      content.append(details);
+    }
+  }
   function renderJournal() {
     if(!state.log){hint('航海日誌還留在船上。');return;}
     const totalPages = voyagePages.length + state.pageCapacity;
@@ -430,8 +447,13 @@ document.head.append(boatHudStyle);
       box.value = entry.text;
       box.placeholder = '在這一頁留下文字……';
       box.setAttribute('aria-label', '航海日誌內容');
-      box.addEventListener('input', () => { entry.text = box.value; persist(); });
-      r.append(box);
+      const status = el('p','vb-hint','');
+      status.setAttribute('role','status');
+      box.addEventListener('input', () => {
+        entry.text = box.value;
+        status.textContent = persist() ? '' : '文字尚未儲存，請先複製備份。';
+      });
+      r.append(box, status);
     }
     const turn = tools(r);
     function turnPage(offset) {
@@ -543,6 +565,7 @@ document.head.append(boatHudStyle);
   }
   // Match the deck envelope, blue journal, loose journal page and corked glass bottle.
   const bagIconShapes = {
+    letters: '<rect x="2" y="5" width="20" height="14" rx="2" fill="#f9f1df"/><path d="M3 6l9 7 9-7" fill="none" stroke="#9a8970" stroke-width="1.5"/>',
     journal: '<path fill="#263653" d="M4 4 17 2l4 2v16L7 23l-3-2z"/><path fill="#f0e5d2" d="m7 19 13-2v2L7 22z"/><path fill="#355c97" stroke="#94aecb" stroke-width=".7" d="m4 4 13-2 3 2v13L7 20l-3-2z"/><path fill="#263653" d="m4 4 3 1v15l-3-2z"/>',
     sheets: '<path fill="#f9f1df" stroke="#9a8970" d="M5 2h11l4 4v15L5 22z"/><path fill="#d5c5a8" d="M16 2v5l4-1z"/>',
     bottles: '<g transform="rotate(38 12 12)"><path fill="#c9eef2" fill-opacity=".65" stroke="#c9eef2" d="M10 4h4v4l2.5 2v10q-4.5 2-9 0V10L10 8z"/><path fill="#ffefcf" d="M10 11h3v8h-3z"/><path fill="#cba47b" stroke="#856647" stroke-width=".7" d="M9.7 1.5h4.6v3.2H9.7z"/></g>'
@@ -550,7 +573,7 @@ document.head.append(boatHudStyle);
   function renderSections() {
     const tabs=el('div','vb-tabs');tabs.setAttribute('role','tablist');
     const sections = view === 'journal' ? [['journal','日誌'],['sheets','紙張']] :
-      [['bottles','瓶子']];
+      [['bottles','瓶子'],['letters','信件']];
     tabs.style.gridTemplateColumns = 'repeat(' + sections.length + ',minmax(0,1fr))';
     for (const [id,name] of sections) {
       const b=button(name,()=>{tab=id;render();});b.setAttribute('role','tab');b.setAttribute('aria-selected',String(tab===id));
@@ -566,6 +589,7 @@ document.head.append(boatHudStyle);
     content.append(tabs);
     if(tab==='journal')renderJournal();
     else if(tab==='sheets')renderSheets();
+    else if(tab==='letters')renderLetters();
     else renderBottles();
   }
   function render() {
@@ -695,7 +719,7 @@ document.head.append(boatHudStyle);
         !['TEXTAREA','INPUT','SELECT'].includes(document.activeElement?.tagName)) { close(); return; }
     if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();return;}
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d','W','A','S','D',' ','Enter'].includes(e.key)){
-      if(!['TEXTAREA','INPUT'].includes(document.activeElement?.tagName))e.preventDefault();
+      if(!['TEXTAREA','INPUT','BUTTON','SUMMARY'].includes(document.activeElement?.tagName))e.preventDefault();
       e.stopImmediatePropagation();
     }
   },true);
