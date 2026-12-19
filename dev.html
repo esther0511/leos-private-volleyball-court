@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="layout">
-  <iframe id="preview" src="./index.html?vbDev=1&amp;v=sea-duet" aria-label="排球場開發版預覽"></iframe>
+  <iframe id="preview" src="./index.html?vbDev=1&amp;v=whale-view1" aria-label="排球場開發版預覽"></iframe>
   <aside>
     <div class="sidebar">
     
@@ -156,6 +156,10 @@
 
       </section>
     </div>
+    <section>
+      <h2>航海預覽</h2>
+      <button type="button" id="whaleView">前往鯨魚礁岩</button>
+    </section>
     <section>
       <h2>漂流瓶預覽</h2>
       <select id="storyChoice" aria-label="選擇故事漂流瓶" disabled><option>載入中</option></select>
@@ -310,6 +314,19 @@
     }
   }
 
+  document.querySelector('#whaleView').onclick = () => {
+    const g = court();
+    if (!g?.VBBoatAccess?.previewWhale || !g.VBDriftBottles) return report('請等海景載入後再試。','error');
+    if (g.VBDriftBottles.isReading()) return report('請先收起漂流瓶信件。','error');
+    const boat = g.VBBoatAccess.getObject();
+    if (!boat.unlocked || boat.pending) {
+      visitDay.value = '30';
+      showDay(g);
+    }
+    if (!g.VBBoatAccess.previewWhale()) return report('帆船尚未就緒。','error');
+    g.focus();
+    report('已抵達鯨魚礁岩旁。拖曳環顧，按「返回岸邊」回程。');
+  };
   const storyChoice = document.querySelector('#storyChoice');
   let stories = [];
   function readStory() {
