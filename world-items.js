@@ -2265,7 +2265,7 @@ window.worldBirthdayCatReaction = () => {
   // ===== 第 30 天：水域與小帆船 =====
 
   const ARRIVAL_ROUTE = { x: -72, z: 14, rx: 55, rz: 48 };
-  const SEA = Object.freeze({ shoreX: -20.5, farX: VB_IS_DEV ? -1320 : -430, zLimit: 380 });
+  const SEA = Object.freeze({ shoreX: -20.5, farX: -1320, zLimit: 380 });
   let voyageNumber = 0;
   const SEA_WIDTH = 1100;
   const water = new T3.Mesh(

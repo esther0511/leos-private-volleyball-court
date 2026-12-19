@@ -255,7 +255,7 @@ const wet = [
   // Fixed bedrock. The high arch of the back narrows into a raised, split tail.
   const whaleX = -1175, whaleZ = 128;
   const whaleFootprint = [];
-  if (DEV) {
+  function buildWhaleReef() {
     const stations = [
       [-14, .4, .65], [-12, 3.1, 2.8], [-8, 4.6, 4.6],
       [-2, 5.1, 5.4], [3, 4.5, 4.8], [8, 2.8, 2.8],
@@ -296,6 +296,8 @@ const wet = [
     }
     whaleFootprint.push([0,-4,5.1,10.2], [0,4,4.0,6.8], [0,10,2.1,4.6]);
   }
+  buildWhaleReef();
+
   function touchesWhale(x, z, margin) {
     return whaleFootprint.some(([cx, cz, rx, rz]) =>
       ((x - whaleX - cx) / (rx + margin)) ** 2 +
