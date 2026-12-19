@@ -986,11 +986,6 @@ const wet = [
       opacity: 1;
     }
 
-    #vbLetterReader .sender {
-      font-size: 13px;
-      opacity: .73;
-      margin-bottom: 18px;
-    }
 
     #vbLetterReader .buttons {
       display: flex;
@@ -1521,10 +1516,7 @@ C
 
   reader.innerHTML = `
     <div class="sheet-wrap">
-      <article class="sheet">
-        <div class="sender"></div>
-        <div class="message"></div>
-      </article>
+      <article class="sheet message"></article>
 
       <div class="buttons">
         <button type="button" data-cancel>
@@ -1547,17 +1539,11 @@ C
     o.mode = 'reading';
     reading = o;
 
-    reader.querySelector(
-      '.sender'
-    ).textContent =
-      o.sender ||
-      '一封從海上漂來的信';
-
-    reader.querySelector(
-      '.message'
-    ).textContent = o.text;
+    const sheet = reader.querySelector('.message');
+    sheet.textContent = o.text;
 
     reader.hidden = false;
+    sheet.scrollTop = 0;
 
     reader.classList.remove('open');
 
