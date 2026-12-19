@@ -3662,6 +3662,10 @@ camStep();
     worldItemsRenderStep();
   }
   
+  // 航海鏡頭定位後，讓日月圓盤平行於畫面，避免側看時變扁。
+  if (window.VBBoatAccess?.isSailing()) {
+    sun.quaternion.copy(cam.quaternion);
+  }
   R.render(sc, cam);
   requestAnimationFrame(frame);
   }
