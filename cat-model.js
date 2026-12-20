@@ -144,6 +144,58 @@ window.VBCatModel = (() => {
     tailCoat.morphNormals=true;
     return mesh(tail,upright,tailCoat);
   }
+  let preview = 'auto', lastDay, inSeason;
+  function dressedToday() {
+    if (preview !== 'auto') return preview === 'reindeer';
+    const day = Math.floor((Date.now() + 8 * 3600000) / 86400000);
+    if (day !== lastDay) {
+      const date = new Date(day * 86400000);
+      inSeason = date.getUTCMonth() === 11 && date.getUTCDate() >= 23;
+      lastDay = day;
+    }
+    return inSeason;
+  }
+
+  function makeReindeer(P) {
+    const hood = group(P.head), jacket = group(P.body);
+    const cream = pigment(0xffefd6), cocoa = pigment(0x654337), brown = pigment(0xa47a5e);
+    // Open the cap toward the nose, leaving eyes, mouth and whiskers free.
+    const opening = 1.09;
+    const cap = mesh(hood,new T.SphereGeometry(1,32,18,0,Math.PI*2,opening,Math.PI-opening),brown);
+    cap.rotation.z = -Math.PI/2;
+    cap.scale.set(.235,.222,.275);
+    const rim = mesh(hood,new T.TorusGeometry(.222,.033,9,40),cream);
+    rim.rotation.y = Math.PI/2;
+    rim.position.x = .105;
+    rim.scale.set(1.10,.94,1);
+    for (const side of [-1,1]) {
+      const antler = group(hood);
+      antler.scale.z = side;
+      function branch(points,r) {
+        line(antler,points,r,cocoa);
+        oval(antler,...points.at(-1),r,r,r,cocoa);
+      }
+      branch([[0,.145,.14],[.008,.225,.235],[0,.242,.34],[-.013,.20,.469]],.041);
+      branch([[0,.222,.24],[.01,.266,.26],[.018,.339,.24]],.035);
+      branch([[0,.23,.351],[.01,.27,.375],[.018,.30,.401]],.031);
+      oval(antler,-.035,.15,.268,.052,.058,.105,brown).rotation.x=.42;
+    }
+    loft(jacket,[[-.15,-.01,0,.16,.166],[.02,-.014,0,.19,.183],[.36,0,0,.17,.166],
+      [.72,.01,0,.145,.15],[1,.012,0,.13,.14],[1.21,.01,0,.108,.11]],0xbb9171,0x80573f);
+    oval(jacket,-.01,-.115,0,.174,.075,.174,cream);
+    // Front placket and two wooden toggles follow the spine.
+    line(jacket,[[.173,.28,0],[.17,.52,0],[.151,.87,0],[.14,1.04,0]],.012,cream);
+    for (const [x,y] of [[.182,.49],[.164,.79]]) oval(jacket,x,y,0,.016,.031,.031,cocoa);
+    const sleeves = P.legs.slice(0,2).map(leg => {
+      const sleeve = group(leg);
+      loft(sleeve,[[.075,-.005,0,.054,.057],[.23,-.01,0,.061,.064],
+        [.68,-.012,0,.068,.068],[.94,0,0,.066,.067],[1.04,0,0,.045,.05]],0xb88c69,0x81583e);
+      oval(sleeve,-.006,.108,0,.063,.062,.066,cream);
+      return sleeve;
+    });
+    return [hood,jacket,...sleeves];
+  }
+
   function build(parent,P) {
     P.pose=group(parent); P.body=group(P.pose);
     // Torso runs from pelvis (0) to shoulders (1); the neck continues into the skull.
@@ -299,6 +351,14 @@ window.VBCatModel = (() => {
     P.tail.rotation.y=(1-sl)*.10*Math.sin(time*1.5)+flick*Math.sin(time*6);
     P.ears.forEach((e,i)=>{e.rotation.x=(act==='ears'?.20*s*Math.sin(time*16+i):0)+(i?1:-1)*.12*sl;});
     P.hat.visible=party;
+    const dressed = !party && dressedToday();
+    if (dressed && !P.reindeer) P.reindeer = makeReindeer(P);
+    if (P.reindeer) {
+      for (const part of P.reindeer) part.visible = dressed;
+      for (const ear of P.ears) ear.visible = !dressed;
+    }
   }
-  return {build,pose};
+  return {build,pose, ...(VB_IS_DEV ? {previewOutfit(value) {
+    if (['auto','plain','reindeer'].includes(value)) preview = value;
+  }} : {})};
 })();

@@ -8,7 +8,6 @@
   let mode='clear', manual=false, weatherSlot='', nightCheck=18;
   let auroraActive = false;
   let snow=0, clouds=0, mist=0, gust=0, auroraLight=0;
-  let holidayPreview='', previousHoliday=false;
   const mix=(a,b,dt,speed)=>a+(b-a)*(1-Math.exp(-dt*speed));
   const wrap=(n,span)=>((n%span)+span)%span;
   const winterSky=new T3.Color(), grayDay=new T3.Color(0xcdd4d7), grayNight=new T3.Color(0x20293e);
@@ -544,23 +543,6 @@
   const dots=flakes(unit*2,false),crystals=flakes(unit,true);
   let fall=0,windX=0,windZ=0;
 
-  const festive=new T3.Group(), snowman=new T3.Group();
-  function ornament(geo,color,x,y,z,parent=festive){
-    const m=new T3.Mesh(geo,L(color));m.position.set(x,y,z);parent.add(m);return m;
-  }
-  ornament(new T3.CylinderGeometry(.18,.25,.9,7),0x775136,0,.45,0);
-  for(let i=0;i<3;i++)ornament(new T3.ConeGeometry(1.5-i*.32,2-i*.24,8),[0x365e50,0x437b63,0x599075][i],0,1.5+i*.78,0);
-  const bauble=new T3.SphereGeometry(.105,8,6);
-  for(let i=0;i<16;i++){const level=i%3,r=1.12-level*.27;ornament(bauble,i%2?0xffcc70:0xc96053,r*Math.cos(i*2.4),1.05+level*.8,r*Math.sin(i*2.4));}
-  ornament(new T3.OctahedronGeometry(.26),0xffdc80,0,3.9,0);
-  for(const [y,r] of [[.53,.61],[1.29,.45],[1.85,.34]])ornament(new T3.SphereGeometry(r,12,9),0xf1f6fa,0,y,0,snowman);
-  for(const x of [-.1,.1])ornament(new T3.SphereGeometry(.035,7,5),0x303942,x,1.91,.31,snowman);
-  ornament(new T3.ConeGeometry(.07,.25,7),0xef934f,0,1.82,.41,snowman).rotation.x=Math.PI/2;
-
-  const showTree=registerWinterDecoration('christmasTree',festive);
-  const showSnowman=registerWinterDecoration('snowman',snowman);
-  coat(festive,.09);
-
   // Two folds on a distant northern arc. Their bearings stay fixed when the camera pans.
   const skyTime = {value:0}, skyAlpha = {value:0};
   const aurora = new T3.Group();
@@ -696,7 +678,7 @@
     const date = new Date(taipeiTime);
     const month = date.getUTCMonth() + 1, n = date.getUTCDate();
     return {key:day + '/' + slot, roll:forecastRoll(day, 10 + slot),
-      fogRoll:forecastRoll(day, 20 + slot), holiday:VB_IS_DEV && ((month===12 && n>=23) || (month===1 && n===1))};
+      fogRoll:forecastRoll(day, 20 + slot), holiday:(month===12 && n>=23) || (month===1 && n===1)};
   }
   function choose(holiday,r){
     if(holiday)return r<.78?'snow':r<.98?'heavy':'blizzard';
@@ -732,9 +714,8 @@
   function preview(kind,w){
     if(!VB_IS_DEV)return false;
     auroraActive=false;
-    if(kind==='auto'){manual=false;holidayPreview='';previousHoliday=false;weatherSlot='';dateCheck=0;return true;}
-    manual=true;holidayPreview='';
-    if(kind==='christmas'){version.value=Math.max(.35,version.value);holidayPreview=kind;setMode('snow',w);return true;}
+    if(kind==='auto'){manual=false;weatherSlot='';dateCheck=0;return true;}
+    manual=true;
     if(['meteor','aurora','aurora-wrap'].includes(kind)){
       Tm=22;tgt=null;
       setMode(kind==='meteor'?'clear':'snow',w);triggerSky(kind);return true;
@@ -749,7 +730,7 @@
     if(dateCheck<=0){
       const forecast = forecastAt(Date.now());
       holiday = forecast.holiday;
-      if (!manual && forecast.key !== weatherSlot && w.remaining <= 0 && w.rainbowTime <= 0) {
+      if (!manual && (forecast.key !== weatherSlot || (holiday && !snowRates[mode])) && w.remaining <= 0 && w.rainbowTime <= 0) {
         auroraActive = false;
         weatherSlot = forecast.key;
         setMode(choose(holiday, forecast.roll), w);
@@ -757,14 +738,6 @@
         if ((hour < 7 || hour >= 19) && forecast.fogRoll < .10) fogTime = 35;
       }
       dateCheck=1;
-    }
-    const festival=VB_IS_DEV && (manual ? !!holidayPreview : holiday);
-    showTree(festival);showSnowman(festival);
-    if(!manual){
-      if(holiday&&!previousHoliday){
-        if(VB_IS_DEV)version.value=Math.max(.3,version.value);
-      }
-      previousHoliday=holiday;
     }
     const hour=Tm%24,night=hour<5||hour>=19;
     nightCheck-=dt;fogTime=Math.max(0,fogTime-dt);
@@ -833,7 +806,7 @@
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
       shedTreeSnow:Array.from(shedCaps,([crown,state])=>[crowns.indexOf(crown),Array.from(state.hem),state.refill]),
       treeSnowBanks:treeSnowBanks.map(({mesh,mass})=>[mesh.position.x,mesh.position.z,mass]),
-      auroraActive, auroraLight, holidayPreview, previousHoliday, fogTime, cover:version.value};
+      auroraActive, auroraLight, fogTime, cover:version.value};
   }
 
   function restore(state) {
@@ -862,8 +835,6 @@
       }
     }
     manual = VB_IS_DEV && state.manual === true;
-    holidayPreview = manual && state.holidayPreview === 'christmas' ? 'christmas' : '';
-    previousHoliday = state.previousHoliday === true;
   }
   window.islandSeason={snapshot,restore,step,preview,bounce,paw,shakeTree,get overcast(){return clouds;},
     interactiveRain(){mode='clear';},

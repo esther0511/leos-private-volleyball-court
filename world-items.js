@@ -4792,7 +4792,7 @@ window.worldExitSpecialView = () => {
 
   // ===== 開發者：切換天數並對準新物件 =====
 
-window.setWorldPreviewDay = day => {
+window.setWorldPreviewDay = (day, outfitPreview = false) => {
 
   if (!VB_IS_DEV) return;
 
@@ -4805,7 +4805,7 @@ window.setWorldPreviewDay = day => {
   ) return;
 
   if (cameraMode === 'boat' && n < 30) leaveBoat();
-  const readyInScene = n === 10 || n === 14;
+  const readyInScene = n === 10 || n === 14 || (n === 11 && outfitPreview);
   if (readyInScene) {
     window.worldExitSpecialView();
     if (organizing) toggleOrganizer();
@@ -4828,6 +4828,14 @@ window.setWorldPreviewDay = day => {
     ct.d = 27;
     ct.tilt = 0;
 
+ } else if (n === 11 && outfitPreview) {
+    const cat = byId.get('cat');
+    tgtP.set(cat.x, .65, cat.z);
+    ct.th = cat.parts.pose.rotation.y + 1.82;
+    ct.ph = 1.42;
+    ct.d = 3.1;
+    ct.tilt = -.095;
+    Object.assign(cat.parts.gaze, {yaw:0, pitch:0, targetYaw:0, targetPitch:0, hold:5});
  } else if (n === 30) {
 
   // 從灣內斜上方觀看帆船。

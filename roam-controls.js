@@ -566,7 +566,8 @@ if (
 
     const zoomIn = down('Equal') + down('NumpadAdd');
     const zoomOut = down('Minus') + down('NumpadSubtract');
-    ct.d = clamp(ct.d + (zoomOut - zoomIn) * dt * 19, 8, 60);
+    const minDistance = VB_IS_DEV && VB_DEV_STATE.visitDay === 11 ? 2.25 : 8;
+    ct.d = clamp(ct.d + (zoomOut - zoomIn) * dt * 19, minDistance, 60);
 
     let forward = down('KeyW') - down('KeyS') - leftStick.y;
     let strafe = down('KeyD') - down('KeyA') + leftStick.x;

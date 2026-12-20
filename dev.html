@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="layout">
-  <iframe id="preview" src="./index.html?vbDev=1&amp;v=whale-reef-1" aria-label="排球場開發版預覽"></iframe>
+  <iframe id="preview" src="./index.html?vbDev=1&amp;v=reindeer-1" aria-label="排球場開發版預覽"></iframe>
   <aside>
     <div class="sidebar">
     
@@ -44,6 +44,13 @@
         </details>
         <details class="item-tools" id="catTools">
           <summary>第 11 天・黑貓測試</summary>
+          <label for="catOutfit">造型</label>
+          <select id="catOutfit" disabled>
+            <option value="auto">依日期自動換裝</option>
+            <option value="reindeer">馴鹿裝</option>
+            <option value="plain">平常造型</option>
+          </select>
+          <p class="note">台灣時間 12/23～12/31 穿馴鹿裝，1/1 換回平常造型。降雪持續到 1/1 結束。</p>
           <label for="catState">狀態</label>
           <select id="catState">
             <option value="sleep">睡著</option>
@@ -125,7 +132,6 @@
     <option value="mist">薄霧／海霧</option>
     <option value="meteor">夜空流星</option>
     <option value="aurora">雪夜極光</option>
-    <option value="christmas">聖誕雪景</option>
     <option value="auto">恢復自然天氣</option>
   </select>
   <button id="seasonApply" type="button">預覽效果</button>
@@ -196,9 +202,9 @@
     } catch { /* Storage may be disabled. */ }
   }
 
-  function showDay(g) {
+  function showDay(g, outfitPreview = false) {
     const day = Number(visitDay.value);
-    g.setWorldPreviewDay(day);
+    g.setWorldPreviewDay(day, outfitPreview);
     try { localStorage.setItem(dayKey, visitDay.value); } catch { /* Preview still works. */ }
     if (previewUrl.searchParams.has('day') && previewUrl.searchParams.get('day') !== visitDay.value) {
       previewUrl.searchParams.set('day', visitDay.value);
@@ -253,6 +259,7 @@
     roamState.textContent = roam ? '已載入' : '尚未載入';
     testSpikeUnlock.disabled = !isFn(g, 'worldTestSpikeUnlock');
     document.querySelector('#testCat').disabled = !isFn(g, 'worldTestCat');
+    document.querySelector('#catOutfit').disabled = !g?.VBCatModel?.previewOutfit;
     testMachine.disabled = !isFn(g, 'worldOpenMachinePanel');
     for (const id of [
   'testMachineHit',
@@ -396,6 +403,15 @@
   });
 
   const catState = document.querySelector('#catState');
+  const catOutfit = document.querySelector('#catOutfit');
+  catOutfit.onchange = () => {
+    court().VBCatModel.previewOutfit(catOutfit.value);
+    visitDay.value = '11';
+    showDay(court(), true);
+    catState.value = 'awake';
+    showCatActions();
+    document.querySelector('#testCat').click();
+  };
   const catAction = document.querySelector('#catAction');
   function showCatActions() {
     const asleep = catState.value === 'sleep';
