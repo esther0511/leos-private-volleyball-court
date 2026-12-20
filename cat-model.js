@@ -157,7 +157,7 @@ window.VBCatModel = (() => {
   }
 
   function makeReindeer(P) {
-    const hood = group(P.head), jacket = group(P.body);
+    const hood = group(P.head), cape = group(P.pose);
     const cream = pigment(0xffefd6), cocoa = pigment(0x654337), brown = pigment(0xa47a5e);
     // Open the cap toward the nose, leaving eyes, mouth and whiskers free.
     const opening = 1.09;
@@ -180,20 +180,53 @@ window.VBCatModel = (() => {
       branch([[0,.23,.351],[.01,.27,.375],[.018,.30,.401]],.031);
       oval(antler,-.035,.15,.268,.052,.058,.105,brown).rotation.x=.42;
     }
-    loft(jacket,[[-.15,-.01,0,.16,.166],[.02,-.014,0,.19,.183],[.36,0,0,.17,.166],
-      [.72,.01,0,.145,.15],[1,.012,0,.13,.14],[1.21,.01,0,.108,.11]],0xbb9171,0x80573f);
-    oval(jacket,-.01,-.115,0,.174,.075,.174,cream);
-    // Front placket and two wooden toggles follow the spine.
-    line(jacket,[[.173,.28,0],[.17,.52,0],[.151,.87,0],[.14,1.04,0]],.012,cream);
-    for (const [x,y] of [[.182,.49],[.164,.79]]) oval(jacket,x,y,0,.016,.031,.031,cocoa);
-    const sleeves = P.legs.slice(0,2).map(leg => {
-      const sleeve = group(leg);
-      loft(sleeve,[[.075,-.005,0,.054,.057],[.23,-.01,0,.061,.064],
-        [.68,-.012,0,.068,.068],[.94,0,0,.066,.067],[1.04,0,0,.045,.05]],0xb88c69,0x81583e);
-      oval(sleeve,-.006,.108,0,.063,.062,.066,cream);
-      return sleeve;
+    // A single open panel wraps around the back. The front edges spread
+    // from the knot to a flared hem, leaving both paws free.
+    const rows = 14, columns = 56, vertices = [], triangles = [];
+    const trim = pigment(0xd6a475);
+    const cloth = new T.MeshLambertMaterial({
+      color:0x765034, emissive:0x4d311e, side:T.DoubleSide
     });
-    return [hood,jacket,...sleeves];
+    const edging = [[],[],[]];
+    for (let j=0; j<=rows; j++) {
+      const t = j/rows, gap = .055 + .99*t;
+      for (let i=0; i<=columns; i++) {
+        const a = gap + (2*Math.PI-2*gap)*i/columns;
+        const fold = Math.cos(10*a)*.012*t*t;
+        const back = Math.max(0,-Math.cos(a));
+        const x = (.135 + .073*t + fold - .037*t*back)*Math.cos(a) - .018*t;
+        const y = .064 - t*(.432 - .04*Math.cos(a)) + .006*t*Math.cos(10*a);
+        const z = (.135 + .178*t + fold)*Math.sin(a);
+        vertices.push(x,y,z);
+        if (!i) edging[0].push([x,y,z]);
+        if (i===columns) edging[1].push([x,y,z]);
+        if (j===rows) edging[2].push([x,y,z]);
+        if (j && i) {
+          const k = j*(columns+1)+i, b = k-columns-1;
+          triangles.push(b-1,b,k, b-1,k,k-1);
+        }
+      }
+    }
+    const panel = new T.BufferGeometry();
+    panel.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    panel.setIndex(triangles);
+    panel.computeVertexNormals();
+    mesh(cape,panel,cloth);
+    for (const edge of edging) {
+      const curve = new T.CatmullRomCurve3(edge.map(p=>new T.Vector3(...p)));
+      mesh(cape,new T.TubeGeometry(curve,edge.length-1,.007,6),trim);
+    }
+    const ties = group(cape);
+    ties.position.set(.15,.028,0);
+    oval(ties,0,0,0,.02,.02,.021,trim);
+    for (const side of [-1,1]) {
+      const end = side===1 ? -.191 : -.139;
+      line(ties,[[0,0,0],[.019,-.022,.048*side],[.015,-.063,.041*side],
+        [.009,-.035,.012*side],[0,0,0]],.007,trim);
+      line(ties,[[0,0,0],[.025,-.08,.016*side],[.032,end,.043*side]],.007,trim);
+      oval(ties,.032,end,.043*side,.036,.036,.036,cream);
+    }
+    return {hood,cape,ties};
   }
 
   function build(parent,P) {
@@ -354,7 +387,19 @@ window.VBCatModel = (() => {
     const dressed = !party && dressedToday();
     if (dressed && !P.reindeer) P.reindeer = makeReindeer(P);
     if (P.reindeer) {
-      for (const part of P.reindeer) part.visible = dressed;
+      const {hood,cape,ties} = P.reindeer;
+      hood.visible = cape.visible = dressed;
+      if (dressed) {
+        cape.position.copy(shoulder);
+        cape.quaternion.copy(P.body.quaternion);
+        // Gather the cape when crouching so the front stays above the floor.
+        const crouch = Math.max(sl,st,poise);
+        cape.scale.set(1,1-.28*crouch,1-.19*crouch);
+        const lean = Math.min(1,w+st+sl);
+        ties.position.set(.15-.055*lean,.028+.05*lean,0);
+        ties.rotation.z = .27 + 1.12*lean + .10*stride*Math.sin(time*7);
+        ties.scale.setScalar(1-.62*crouch);
+      }
       for (const ear of P.ears) ear.visible = !dressed;
     }
   }
