@@ -696,7 +696,7 @@
     const date = new Date(taipeiTime);
     const month = date.getUTCMonth() + 1, n = date.getUTCDate();
     return {key:day + '/' + slot, roll:forecastRoll(day, 10 + slot),
-      fogRoll:forecastRoll(day, 20 + slot), holiday:(month===12 && n>=23) || (month===1 && n===1)};
+      fogRoll:forecastRoll(day, 20 + slot), holiday:VB_IS_DEV && ((month===12 && n>=23) || (month===1 && n===1))};
   }
   function choose(holiday,r){
     if(holiday)return r<.78?'snow':r<.98?'heavy':'blizzard';
