@@ -81,3 +81,7 @@
     .key-help { grid-template-columns: 1fr 1fr; }
   }
   @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+  .sidebar section { grid-template-columns: minmax(0, 1fr); }
+  .connection-row strong { text-align: right; font-variant-numeric: tabular-nums; }
+  .credits a { color: var(--text); text-underline-offset: 3px; }
+  .credits a:hover, .credits a:focus-visible { color: var(--gold); }
