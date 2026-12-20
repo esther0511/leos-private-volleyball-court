@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>排球場｜開發者預覽</title>
-<link rel="stylesheet" href="./developer-panel.css?v=panel-spacing">
+<link rel="stylesheet" href="./developer-panel.css?v=sea-panel-2">
 </head>
 <body>
 <div class="layout">
-  <iframe id="preview" src="./index.html?vbDev=1&amp;v=shared-sky-1" aria-label="排球場開發版預覽"></iframe>
+  <iframe id="preview" src="./index.html?vbDev=1&amp;v=whale-reef-1" aria-label="排球場開發版預覽"></iframe>
   <aside>
     <div class="sidebar">
     
@@ -155,21 +155,26 @@
       </div>
 
       </section>
+      <section>
+        <h2>航海預覽</h2>
+        <div class="connection">
+          <div class="connection-row"><span>目前船位</span><strong id="boatPosition">載入中</strong></div>
+          <div class="connection-row"><span>航行邊界</span><strong id="seaBounds">載入中</strong></div>
+        </div>
+        <button type="button" id="whaleView">前往鯨魚礁岩</button>
+        <p class="note">正式版可從碼頭沿初始方向直航至礁岩。這個捷徑僅供開發預覽，會自動解鎖帆船。</p>
+      </section>
+      <section>
+        <h2>漂流瓶預覽</h2>
+        <select id="storyChoice" aria-label="選擇故事漂流瓶" disabled><option>載入中</option></select>
+        <p class="note" id="storyPosition"></p>
+        <div id="storyPaper" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;background:#faf1df;color:#28426b;padding:16px;border-radius:10px;line-height:1.7"></div>
+      </section>
+      <section>
+        <h2>航行配樂</h2>
+        <p class="note credits"><a href="https://www.scottbuckley.com.au/library/life-in-silico/">Life in Silico</a> ／ <a href="https://www.scottbuckley.com.au/library/affirmations/">Affirmations</a> — Scott Buckley · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。登船與離船時淡入淡出。同一趟航程中，關閉音樂後再開啟會接續播放。</p>
+      </section>
     </div>
-    <section>
-      <h2>航海預覽</h2>
-      <button type="button" id="whaleView">前往鯨魚礁岩</button>
-    </section>
-    <section>
-      <h2>漂流瓶預覽</h2>
-      <select id="storyChoice" aria-label="選擇故事漂流瓶" disabled><option>載入中</option></select>
-      <p id="storyPosition"></p>
-      <div id="storyPaper" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;background:#faf1df;color:#28426b;padding:16px;border-radius:10px;line-height:1.7"></div>
-    </section>
-    <section>
-      <h2>航行配樂</h2>
-      <p><a href="https://www.scottbuckley.com.au/library/life-in-silico/">Life in Silico</a> ／ <a href="https://www.scottbuckley.com.au/library/affirmations/">Affirmations</a> — Scott Buckley · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。遊戲版重新壓縮，登船與離船時淡入淡出。</p>
-    </section>
   </aside>
 </div>
 <script>
@@ -324,9 +329,24 @@
       showDay(g);
     }
     if (!g.VBBoatAccess.previewWhale()) return report('帆船尚未就緒。','error');
+    refreshSea(g);
+    preview.scrollIntoView({block:'nearest'});
     g.focus();
     report('已抵達鯨魚礁岩旁。拖曳環顧，按「返回岸邊」回程。');
   };
+  function refreshSea(g) {
+    const access = g?.VBBoatAccess;
+    if (!access) return;
+    const {farX, shoreX, zLimit} = access.bounds;
+    const boat = access.getObject();
+    const bounds = document.querySelector('#seaBounds');
+    const position = document.querySelector('#boatPosition');
+    const range = `X ${farX} ～ ${shoreX} ／ Z ±${zLimit}`;
+    const coords = access.isSailing() ? `X ${boat.x.toFixed(1)} ／ Z ${boat.z.toFixed(1)}`
+      : access.hasSeaView() ? '返岸中' : '尚未出航';
+    if (bounds.textContent !== range) bounds.textContent = range;
+    if (position.textContent !== coords) position.textContent = coords;
+  }
   const storyChoice = document.querySelector('#storyChoice');
   let stories = [];
   function readStory() {
@@ -359,6 +379,8 @@
   // 定期更新載入狀態（只在控制台停留期間檢查，不改動球場資料）。
   setInterval(() => {
     const g = court();
+    refreshSea(g);
+    if (!stories.length && g?.VBDriftBottles?.storyCatalog) loadStories();
     const previous = `${sceneState.textContent}/${itemsState.textContent}/${roamState.textContent}`;
     const next = `${sceneReady(g) ? '已載入' : '未就緒'}/` +
       `${isFn(g,'setWorldPreviewDay') ? '已載入' : '未就緒'}/` +
