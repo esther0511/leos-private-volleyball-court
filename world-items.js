@@ -2848,8 +2848,16 @@ window.worldBirthdayCatReaction = () => {
   stroke-linejoin: round;
 }
 
+#vbStoreBox button.cape {
+  width:100%; min-height:44px; margin:0 0 8px;
+  border-radius:10px; background:#ffdfad; color:#432d21;
+}
+#vbStoreBox .stored canvas {display:block;width:100%;height:auto}
+#vbStoreBox .stored button:hover {border-color:white}
 /* 車上物品按鈕 */
 #vbStoreBox .stored button {
+  width:calc((100% - 18px)/4); padding:0; overflow:hidden;
+  min-height:44px; box-sizing:border-box;
   border: 1px solid rgba(255,255,255,.34);
   background: rgba(255,255,255,.10);
   border-radius: 10px;
@@ -3081,6 +3089,78 @@ function resetSelectedPosition() {
     renderStorage();
   }
 
+  // Render once from the actual meshes, without reparenting the live models.
+  const thumbnails = new Map();
+  function itemThumbnail(o) {
+    if (thumbnails.has(o.id)) return thumbnails.get(o.id);
+    const scene = new T3.Scene();
+    scene.background = new T3.Color(0x50698a);
+    const light = new T3.DirectionalLight(0xfff5e4,.8);
+    light.position.set(3,6,4);
+    scene.add(light,new T3.HemisphereLight(0xffffff,0xbbc4db,.8));
+    o.art.updateWorldMatrix(true,true);
+    const local = o.art.matrixWorld.clone().invert();
+    const model = new T3.Group();
+    scene.add(model);
+    o.art.traverseVisible(part => {
+      if (!part.isMesh || !part.material.visible || part.material.opacity === 0) return;
+      const copy = new T3.Mesh(part.geometry,part.material);
+      copy.matrixAutoUpdate = false;
+      copy.matrix.multiplyMatrices(local,part.matrixWorld);
+      model.add(copy);
+    });
+    const view = new T3.OrthographicCamera(-1,1,1,-1,.01,100);
+    view.position.set(o.id === 'sailboat' ? 1.2 : .46,o.id === 'picnic' ? 1.65 : .35,1);
+    view.lookAt(0,0,0);
+    model.quaternion.copy(view.quaternion).invert();
+    const bounds = new T3.Box3().setFromObject(model);
+    if (bounds.isEmpty()) return null;
+    const size = bounds.getSize(new T3.Vector3());
+    model.position.copy(bounds.getCenter(new T3.Vector3())).negate();
+    view.position.set(0,0,30);
+    view.quaternion.identity();
+    view.zoom = 1.76 / Math.max(size.x,size.y);
+    view.updateProjectionMatrix();
+
+    const n = 160, target = new T3.WebGLRenderTarget(n,n);
+    const previous = R.getRenderTarget();
+    const pixels = new Uint8Array(n*n*4);
+    try {
+      R.setRenderTarget(target);
+      R.render(scene,view);
+      R.readRenderTargetPixels(target,0,0,n,n,pixels);
+    } finally {
+      R.setRenderTarget(previous);
+      target.dispose();
+    }
+    const canvas = el('canvas');
+    canvas.width = canvas.height = n;
+    canvas.setAttribute('aria-hidden','true');
+    const ctx = canvas.getContext('2d');
+    const data = ctx.createImageData(n,n);
+    for (let row=0; row<n; row++) {
+      data.data.set(pixels.subarray(row*n*4,(row+1)*n*4),(n-1-row)*n*4);
+    }
+    ctx.putImageData(data,0,0);
+    thumbnails.set(o.id,canvas);
+    return canvas;
+  }
+
+  let displayedCape;
+  function renderCapeButton() {
+    displayedCape = VBCatModel.capeState();
+    if (!active(byId.get('cat')) || !['stored','worn'].includes(displayedCape)) return;
+    const button = btn(displayedCape === 'stored' ? '穿上 馴鹿披風' : '收回 馴鹿披風');
+    button.className = 'cape';
+    button.onclick = () => {
+      if (displayedCape !== VBCatModel.capeState()) return renderStorage();
+      if (!VBCatModel.toggleCape()) return popText('披風設定未能儲存，請再試一次。');
+      renderStorage();
+      storeBox.querySelector('.cape')?.focus({preventScroll:true});
+    };
+    storeBox.append(button);
+  }
+
   function renderStorage() {
     storeBox.style.display = organizing ? 'block' : 'none';
     grid.visible = organizing;
@@ -3164,14 +3244,27 @@ const h4 = el('h4');
 h4.textContent = '車上收納';
 storeBox.append(h4);
 
+    renderCapeButton();
     const box = el('div', 'stored');
+    if (stored.length) h4.textContent = '車上收納・點圖放回球場';
     if (!stored.length) {
       const p = el('p', 'hint');
-      p.textContent = '車上目前是空的';
+      p.textContent = '目前沒有可放回球場的物品。';
       box.append(p);
     }
     for (const o of stored) {
-      const b = btn('放回 ' + o.name);
+      const label = '放回 ' + o.name;
+      const b = btn('');
+      b.title = label;
+      b.setAttribute('aria-label',label);
+      try {
+        const icon = itemThumbnail(o);
+        if (icon) b.append(icon);
+        else b.textContent = label;
+      } catch (error) {
+        console.warn('物件縮圖載入失敗',o.id,error);
+        b.textContent = label;
+      }
       b.onclick = () => putBack(o);
       box.append(b);
     }
@@ -4925,6 +5018,7 @@ currentDay = n;
 
   window.worldItemsStep = dt => {
     clock += dt; revealStep(dt, performance.now());
+    if (organizing && displayedCape !== VBCatModel.capeState()) renderStorage();
     updateSky(dt);
 
     if (clock > 30) {

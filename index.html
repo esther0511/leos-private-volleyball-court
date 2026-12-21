@@ -3971,6 +3971,7 @@ const VB_SAVE_KEYS = [
   'vb-items-seen',
   'vb-items-touched',
   'vb-item-layout',
+  'vb-cat-cape-year',
   'vb-roam-ui-v1',
   'vb-music',
   'vb-music-volume',
@@ -4051,7 +4052,7 @@ function checkGameSave(data) {
 // 允許匯入，但不刪除現有船艙收藏。
 
 const oldKeys = VB_SAVE_KEYS.filter(
-  key => key !== 'vb-boat-cabin-v1'
+  key => key !== 'vb-boat-cabin-v1' && key !== 'vb-cat-cape-year'
 );
 
 if (
@@ -4133,6 +4134,10 @@ for (const key of keys) {
       if (!isRecord(parsed) ||
           (parsed.sticks !== undefined && typeof parsed.sticks !== 'boolean')) {
         throw new Error('操作設定資料不正確');
+      }
+    } else if (key === 'vb-cat-cape-year') {
+      if (!Number.isInteger(parsed) || (parsed !== 0 && (parsed < 2027 || parsed > 9999))) {
+        throw new Error('馴鹿披風設定不正確');
       }
     } else if (key === 'vb-item-layout') {
       if (!isRecord(parsed) || Object.keys(parsed).length > 50 ||
@@ -5787,9 +5792,9 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 
 <!-- 第四階段：場邊物件 -->
 <script src="./court-counts.js?v=exact-totals"></script>
-<script src="./cat-model.js?v=reindeer-cape-1"></script>
-<script src="./world-items.js?v=cat-preview-1"></script>
-<script src="./boat-cabin.js?v=shared-sky-1"></script>
+<script src="./cat-model.js?v=cart-1"></script>
+<script src="./world-items.js?v=cart-1"></script>
+<script src="./boat-cabin.js?v=cart-1"></script>
 <script src="./drift-bottles.js?v=whale-reef-1"></script>
 <script src="./seabird.js?v=reply-name"></script>
 <script src="./roam-controls.js?v=cat-closeup-1"></script>

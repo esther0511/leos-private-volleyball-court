@@ -144,16 +144,35 @@ window.VBCatModel = (() => {
     tailCoat.morphNormals=true;
     return mesh(tail,upright,tailCoat);
   }
-  let preview = 'auto', lastDay, inSeason;
-  function dressedToday() {
-    if (preview !== 'auto') return preview === 'reindeer';
+  const capeKey = 'vb-cat-cape-year';
+  let preview = 'auto', lastDay, inSeason, year, wornYear = 0;
+  try { wornYear = Number(vbStore.getItem(capeKey)); } catch {}
+  function capeState() {
     const day = Math.floor((Date.now() + 8 * 3600000) / 86400000);
     if (day !== lastDay) {
       const date = new Date(day * 86400000);
+      year = date.getUTCFullYear();
       inSeason = date.getUTCMonth() === 11 && date.getUTCDate() >= 23;
       lastDay = day;
     }
-    return inSeason;
+    // A manual choice expires at New Year, even if the game was closed in December.
+    if (inSeason) return 'holiday';
+    if (year < 2027) return 'locked';
+    return wornYear === year ? 'worn' : 'stored';
+  }
+  function toggleCape() {
+    const state = capeState();
+    if (state !== 'worn' && state !== 'stored') return false;
+    const next = state === 'stored' ? year : 0;
+    try { vbStore.setItem(capeKey, String(next)); } catch { return false; }
+    wornYear = next;
+    preview = 'auto';
+    return true;
+  }
+  function dressedToday() {
+    if (preview !== 'auto') return preview === 'reindeer';
+    const state = capeState();
+    return state === 'holiday' || state === 'worn';
   }
 
   function makeReindeer(P) {
@@ -403,7 +422,7 @@ window.VBCatModel = (() => {
       for (const ear of P.ears) ear.visible = !dressed;
     }
   }
-  return {build,pose, ...(VB_IS_DEV ? {previewOutfit(value) {
+  return {build,pose,capeState,toggleCape, ...(VB_IS_DEV ? {previewOutfit(value) {
     if (['auto','plain','reindeer'].includes(value)) preview = value;
   }} : {})};
 })();

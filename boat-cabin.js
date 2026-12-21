@@ -393,6 +393,10 @@ document.head.append(boatHudStyle);
     if (!access.isSailing() || (id !== 'bag' && !state.deckUnpacked)) return false;
     if (state[id]) return true;
     const next = {...state, [id]:true};
+    // Grant once, in the same save as the first pickup. An empty bag may be a used bag.
+    if (id === 'bag' && !state.bottles.length && !state.afloat.length) {
+      next.bottles = Array.from({length:3}, (_,i) => ({id:'starter-'+(i+1), text:''}));
+    }
     if (!persistState(next)) return false;
     Object.assign(state, next);
     return true;
