@@ -284,42 +284,62 @@
     }
   }
   const treeSnowBanks=[];
-  // One continuous surface per tree. Overlapping landings share vertices.
-  const snowFields=new Map();
-  const settleSeconds=10, divisions=96, extent=5;
-  function fieldAt(x,z) {
-    let tree, best=Infinity;
-    for (const {g} of trees) {
-      const distance=Math.hypot(x-g.position.x,z-g.position.z);
-      if(distance<best) {best=distance;tree=g;}
+  const settleSeconds=10;
+  // Draw the wind drifts and fallen snow on the same grid. Keep a halo
+  // around each tile so smoothing and normals agree at shared edges.
+  const tiles=new Map(), cells=48, gridStep=1/8, span=cells*gridStep;
+  const pad=5, stride=cells+1+2*pad;
+  function markArea(x,z,r,rz=r) {
+    for(let j=Math.floor((z-rz)/span);j<=Math.floor((z+rz)/span);j++) {
+      for(let i=Math.floor((x-r)/span);i<=Math.floor((x+r)/span);i++) {
+        const key=i+','+j;
+        let tile=tiles.get(key);
+        if(!tile) {
+          tile={x:i*span,z:j*span,base:new Float32Array(stride*stride),cover:-1};
+          tiles.set(key,tile);
+        }
+        tile.dirty=true;
+      }
     }
-    if(best>extent) return null;
-    if(!snowFields.has(tree)) {
-      const geometry=new T3.PlaneGeometry(2*extent,2*extent,divisions,divisions);
-      geometry.rotateX(-Math.PI/2);
-      const count=geometry.attributes.position.count;
-      geometry.setAttribute('color',new T3.BufferAttribute(new Float32Array(count*3),3));
-      const mesh=snowMesh(group,geometry,bankIce);
-      mesh.position.set(tree.position.x,0,tree.position.z);
-      snowFields.set(tree,{mesh,heights:new Float32Array(count),dirty:true});
-    }
-    return snowFields.get(tree);
   }
-  const bankRay=new T3.Raycaster(), bankHits=[];
-  function snowSurfaceHeight(x,z) {
-    bankRay.ray.origin.set(x,4,z);
-    bankRay.ray.direction.set(0,-1,0);
-    let height=.022;
+  const temp=new Float32Array(stride*stride),values=new Float32Array(stride*stride);
+  function blur(data) {
+    for(let k=1;k<data.length-1;k++) temp[k]=(data[k-1]+2*data[k]+data[k+1])*.25;
+    for(let k=stride;k<data.length-stride;k++) data[k]=(temp[k-stride]+2*temp[k]+temp[k+stride])*.25;
+  }
+  // Sample the original irregular drift triangles only when cover changes.
+  function rebuildBase(tile) {
+    const {base}=tile;
+    base.fill(0);
     for(const patch of patches) {
-      if(!patch.mesh.visible || Math.hypot(x-patch.x,z-patch.z)>patch.reach) continue;
-      patch.mesh.updateWorldMatrix(true,false);
-      bankHits.length=0;
-      T3.Mesh.prototype.raycast.call(patch.mesh,bankRay,bankHits);
-      for(const hit of bankHits) height=Math.max(height,hit.point.y);
+      const {visible,x,z,dx,dz,points,indices}=patch;
+      if(!visible || Math.abs(tile.x+span/2-x)>span/2+dx ||
+          Math.abs(tile.z+span/2-z)>span/2+dz) continue;
+      for(let f=0;f<indices.length;f+=3) {
+        const a=points[indices[f]],b=points[indices[f+1]],c=points[indices[f+2]];
+        const ax=(a.x-tile.x)/gridStep+pad, az=(a.z-tile.z)/gridStep+pad;
+        const bx=(b.x-a.x)/gridStep,bz=(b.z-a.z)/gridStep,cx=(c.x-a.x)/gridStep,cz=(c.z-a.z)/gridStep;
+        const det=bx*cz-bz*cx;
+        if(Math.abs(det)<1e-9) continue;
+        const left=Math.max(0,Math.ceil(ax+Math.min(0,bx,cx)));
+        const right=Math.min(stride-1,ax+Math.max(0,bx,cx));
+        const bottom=Math.min(stride-1,az+Math.max(0,bz,cz));
+        for(let j=Math.max(0,Math.ceil(az+Math.min(0,bz,cz)));j<=bottom;j++) {
+          for(let i=left;i<=right;i++) {
+            const u=((i-ax)*cz-(j-az)*cx)/det,v=((j-az)*bx-(i-ax)*bz)/det;
+            if(u<-.00001 || v<-.00001 || u+v>1.00001) continue;
+            const k=j*stride+i;
+            base[k]=Math.max(base[k],a.y+(b.y-a.y)*u+(c.y-a.y)*v+.018);
+          }
+        }
+      }
     }
-    return height;
+    // Feather steep edges into the surrounding snow before deposits are added.
+    blur(base);blur(base);
+    tile.cover=previousSnow;
   }
   function addTreeBank(x,z,mass,age=0) {
+    if(!trees.some(({g})=>Math.hypot(g.position.x-x,g.position.z-z)<5)) return;
     let nearest=null, distance=Infinity;
     for(const bank of treeSnowBanks) {
       const d=Math.hypot(x-bank.x,z-bank.z);
@@ -329,75 +349,105 @@
       const total=nearest.mass+mass;
       nearest.age=(nearest.age*nearest.mass+age*mass)/total;
       nearest.mass=Math.min(2.5,total);
-      nearest.field.dirty=true;
-      return;
+      markArea(nearest.x,nearest.z,5);
+    } else {
+      treeSnowBanks.push({x,z,mass,age});
+      markArea(x,z,5);
     }
-
-    const field=fieldAt(x,z);
-    if(!field) return;
-    field.dirty=true;
-    treeSnowBanks.push({x,z,mass,age,field});
   }
-
-  function rebuildField(field) {
-    const {mesh,heights}=field;
-    const {position,color}=mesh.geometry.attributes;
-    const step=2*extent/divisions;
-    heights.fill(0);
-    for(const bank of treeSnowBanks) {
-      if(bank.field!==field) continue;
-      const {x,z,mass,age}=bank;
+  const indices=new Uint16Array(cells*cells*6);
+  function rebuildTile(tile) {
+    if(tile.cover!==previousSnow) rebuildBase(tile);
+    values.set(tile.base);
+    for(const {x,z,mass,age} of treeSnowBanks) {
       const spread=T3.MathUtils.smoothstep(age,0,settleSeconds);
       const radius=Math.sqrt(mass);
-      const width=(.10+radius*1.28)*(1+spread*.95);
-      const depth=width*.84;
-      const cx=(x-mesh.position.x+extent)/step, cz=(z-mesh.position.z+extent)/step;
-      // Fresh snow lands on top. As it settles, the underlying drift
-      // gradually covers the deposit; on grass a low, broad patch remains.
-      const base=spread===1 ? 0 : snowSurfaceHeight(x,z)*(1-spread);
-      const peak=base+radius*(.31-.21*spread);
-      for(let j=Math.max(0,Math.ceil(cz-depth/step));j<=Math.min(divisions,cz+depth/step);j++) {
-        for(let i=Math.max(0,Math.ceil(cx-width/step));i<=Math.min(divisions,cx+width/step);i++) {
-          const d=((i-cx)*step/width)**2+((j-cz)*step/depth)**2;
+      const width=(.10+radius*1.28)*(1+spread*.95), depth=width*.84;
+      const cx=(x-tile.x)/gridStep+pad,cz=(z-tile.z)/gridStep+pad;
+      const peak=radius*(.31-.22*spread)+.018;
+      for(let j=Math.max(0,Math.ceil(cz-depth/gridStep));j<=Math.min(stride-1,cz+depth/gridStep);j++) {
+        for(let i=Math.max(0,Math.ceil(cx-width/gridStep));i<=Math.min(stride-1,cx+width/gridStep);i++) {
+          const d=((i-cx)*gridStep/width)**2+((j-cz)*gridStep/depth)**2;
           if(d>=1) continue;
-          const k=j*(divisions+1)+i;
-          const h=(peak+.018)*(1-d*d)**2;
-          heights[k]+=h*h;
+          const k=j*stride+i;
+          const h=peak*(1-d)**2;
+          // New powder follows the slope. As it compacts, fill the hollows
+          // rather than drawing a second rim on the existing white surface.
+          values[k]+=h*(1-spread*.85*T3.MathUtils.smoothstep(values[k],0,.17));
         }
       }
     }
-    for(let k=0;k<heights.length;k++) {
-      const h=Math.sqrt(heights[k]);
-      position.setY(k,h-.018);
-      const shade=.83+.17*T3.MathUtils.smoothstep(h,0,.085);
-      color.setXYZ(k,shade,shade,Math.min(1,shade+.025));
+    blur(values);
+    // Skip bare cells so a small snow patch does not draw an entire tile.
+    let count=0;
+    for(let j=0;j<cells;j++) for(let i=0;i<cells;i++) {
+      const k=(j+pad)*stride+i+pad;
+      if(Math.max(values[k],values[k+1],values[k+stride],values[k+stride+1])<=.018) continue;
+      const a=j*(cells+1)+i,b=a+cells+1;
+      indices[count++]=a;indices[count++]=b;indices[count++]=a+1;
+      indices[count++]=b;indices[count++]=b+1;indices[count++]=a+1;
     }
-    position.needsUpdate=color.needsUpdate=true;
-    mesh.geometry.computeVertexNormals();
-    mesh.geometry.computeBoundingSphere();
-    mesh.visible=true;
-    field.dirty=false;
+    if(!count) {
+      if(tile.mesh) tile.mesh.visible=false;
+      return;
+    }
+    if(!tile.mesh) {
+      const geo=new T3.PlaneGeometry(span,span,cells,cells);
+      geo.rotateX(-Math.PI/2);
+      geo.setAttribute('color',new T3.BufferAttribute(new Float32Array(geo.attributes.position.count*3),3));
+      tile.mesh=snowMesh(group,geo,bankIce);
+      tile.mesh.position.set(tile.x+span/2,0,tile.z+span/2);
+    }
+    const geo=tile.mesh.geometry;
+    geo.index.array.set(indices.subarray(0,count));
+    geo.index.needsUpdate=true;
+    geo.setDrawRange(0,count);
+    const {position,normal,color}=geo.attributes;
+    for(let j=0;j<=cells;j++) for(let i=0;i<=cells;i++) {
+      const k=(j+pad)*stride+i+pad, v=j*(cells+1)+i;
+      const h=values[k],dx=values[k-1]-values[k+1],dz=values[k-stride]-values[k+stride];
+      const len=Math.sqrt(dx*dx+dz*dz+4*gridStep*gridStep);
+      position.setY(v,h-.018);
+      normal.setXYZ(v,dx/len,2*gridStep/len,dz/len);
+      const shade=.86+.14*T3.MathUtils.smoothstep(h,.015,.17);
+      color.setXYZ(v,shade,shade,Math.min(1,shade+.025));
+    }
+    position.needsUpdate=normal.needsUpdate=color.needsUpdate=true;
+    tile.mesh.geometry.computeBoundingSphere();
+    tile.mesh.visible=true;
+    tile.surface ||= new Float32Array(stride*stride);
+    tile.surface.set(values);
   }
-
+  function snowHeight(x,z) {
+    const tile=tiles.get(Math.floor(x/span)+','+Math.floor(z/span));
+    if(!tile?.mesh?.visible) return 0;
+    const u=(x-tile.x)/gridStep,v=(z-tile.z)/gridStep;
+    const i=Math.floor(u),j=Math.floor(v),k=(j+pad)*stride+i+pad;
+    const h=tile.surface;
+    const row=n=>h[n]+(h[n+1]-h[n])*(u-i);
+    return Math.max(0,row(k)*(1-v+j)+row(k+stride)*(v-j)-.018);
+  }
   let fieldTimer=0;
   function settleTreeBanks(dt,lostCover) {
     fieldTimer-=dt;
     for(let i=treeSnowBanks.length-1;i>=0;i--) {
       const bank=treeSnowBanks[i];
-      if(bank.age<settleSeconds || lostCover>0) bank.field.dirty=true;
+      if(bank.age<settleSeconds || lostCover>0) markArea(bank.x,bank.z,1+2.6*Math.sqrt(bank.mass));
       bank.age=Math.min(settleSeconds,bank.age+dt);
       bank.mass=Math.max(0,bank.mass-lostCover*2);
       if(bank.mass===0 || version.value<=0) treeSnowBanks.splice(i,1);
     }
-    for(const [tree,field] of snowFields) {
-      if(!field.dirty) continue;
-      if(!treeSnowBanks.some(bank=>bank.field===field)) {
-        group.remove(field.mesh);
-        field.mesh.geometry.dispose();
-        snowFields.delete(tree);
-      } else if(fieldTimer<=0 || !field.mesh.visible) rebuildField(field);
+    if(!tiles.size || (fieldTimer>0 && version.value>0)) return;
+    for(const [key,tile] of tiles) {
+      if(!tile.dirty) continue;
+      rebuildTile(tile);
+      tile.dirty=false;
+      if(!tile.mesh?.visible) {
+        if(tile.mesh) {group.remove(tile.mesh);tile.mesh.geometry.dispose();}
+        tiles.delete(key);
+      }
     }
-    if(fieldTimer<=0) fieldTimer=1/15;
+    fieldTimer=1/15;
   }
   function stepTreeSnow(dt) {
     for (let i=fallingTreeSnow.length-1;i>=0;i--) {
@@ -420,7 +470,7 @@
       } else {
         p.velocity.y-=5*dt;
         p.slab.position.addScaledVector(p.velocity,dt);
-        if (p.slab.position.y<= (p.slab.morphTargetInfluences ? snowSurfaceHeight(p.slab.position.x,p.slab.position.z)+.05 : .05)) {
+        if (p.slab.position.y<= (p.slab.morphTargetInfluences ? Math.max(.022,snowHeight(p.slab.position.x,p.slab.position.z))+.05 : .05)) {
           if (p.slab.morphTargetInfluences && version.value>0) {
             const radius=p.slab.geometry.boundingSphere.radius;
             addTreeBank(p.slab.position.x,p.slab.position.z,Math.max(.035,radius*radius*.43));
@@ -476,17 +526,13 @@
 
   // Broad windward shoulders slope into a thin, irregular tongue.
   function drift(x,z,rx,rz,height,angle,start,sides,seed) {
-    const vertices=[], colors=[], faces=[];
-    function vertex(x,y,z,shade) {
-      vertices.push(x,y,z); colors.push(shade,shade,Math.min(1,shade+.025));
-    }
-    vertex(-.23,1,.09,1);
-    for(const [ring,y,shade] of [[.28,.97,1],[.52,.85,.99],[.72,.64,.97],[.86,.40,.94],[.95,.16,.87],[1,0,.81]]) {
+    const vertices=[new T3.Vector3(-.23,1,.09)], faces=[];
+    for(const [ring,y] of [[.28,.97],[.52,.85],[.72,.64],[.86,.40],[.95,.16],[1,0]]) {
       for(let i=0;i<sides;i++){
         const a=i*2*Math.PI/sides;
         const outline=1+.13*Math.sin(3*a+seed)+.09*Math.cos(2*a-seed)+.055*Math.sin(5*a+.7*seed);
-        vertex(Math.cos(a)*ring*outline-.23*(1-ring),y*(1+.11*Math.sin(a+seed)),
-          Math.sin(a)*ring*outline+.09*(1-ring),shade);
+        vertices.push(new T3.Vector3(Math.cos(a)*ring*outline-.23*(1-ring),y*(1+.11*Math.sin(a+seed)),
+          Math.sin(a)*ring*outline+.09*(1-ring)));
       }
     }
     for(let i=0;i<sides;i++){
@@ -497,18 +543,24 @@
         faces.push(a,b,b+sides,a,b+sides,a+sides);
       }
     }
-    const geo=new T3.BufferGeometry();
-    geo.setAttribute('position',new T3.Float32BufferAttribute(vertices,3));
-    geo.setAttribute('color',new T3.Float32BufferAttribute(colors,3));
-    geo.setIndex(faces);geo.computeVertexNormals();
-    const mesh=snowMesh(group,geo,bankIce);
-    mesh.position.set(x,.034,z);
-    mesh.rotation.y=angle;
-    patches.push({mesh,x,z,reach:1.4*Math.max(rx,rz)});
+    const patch={x,z,indices:faces,points:vertices.map(()=>new T3.Vector3())};
+    const rotation=new T3.Matrix4().makeRotationY(angle);
+    const scale=new T3.Vector3(rx,height,rz);
+    let dx=0,dz=0;
+    for(const v of vertices) {
+      v.multiply(scale).applyMatrix4(rotation);
+      dx=Math.max(dx,Math.abs(v.x));
+      dz=Math.max(dz,Math.abs(v.z));
+    }
+    patches.push(patch);
     snowForms.push(amount=>{
       const size=Math.sqrt(Math.max(0,(amount-start)/(1-start)));
-      mesh.visible=size>0;
-      mesh.scale.set(rx*size,height*size,rz*size);
+      patch.visible=size>0;
+      if(!patch.visible) return;
+      patch.dx=dx*size+pad*gridStep;
+      patch.dz=dz*size+pad*gridStep;
+      patch.points.forEach((p,i)=>p.set(x,.034,z).addScaledVector(vertices[i],size));
+      markArea(x,z,patch.dx,patch.dz);
     });
   }
   // Each bank has its own footprint. Open grass separates clusters.
@@ -548,20 +600,67 @@
       '#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.40,.50,.54),smoothstep(0.,.85,winterCover));');
   };
   ground.material.needsUpdate=true;
+  // A thin, scalloped layer in mat coordinates, independent of camera and court position.
+  const prop=id=>sc.children.find(o=>o.userData.worldItem===id);
+  const matRoot=prop('picnic');
+  const picnicProps=['glass','champagne','basket'].map(prop);
+  let lastPicnic=-1, updateMat;
+  if(matRoot) {
+    const rug=matRoot.children.find(o=>o.userData.snowSurface);
+    const {width,height}=rug.children[0].geometry.parameters;
+    const geo=new T3.PlaneGeometry(width,height,90,66);
+    geo.rotateX(-Math.PI/2);
+    const pos=geo.attributes.position;
+    const colors=new T3.BufferAttribute(new Float32Array(pos.count*3),3);
+    geo.setAttribute('color',colors);
+    const layer=snowMesh(matRoot,geo,bankIce);
+    layer.position.y=rug.children[0].position.y;
+    const samples=[];
+    for(let i=0;i<pos.count;i++) {
+      const x=pos.getX(i),z=pos.getZ(i);
+      const edge=Math.min(width/2-Math.abs(x),height/2-Math.abs(z));
+      const time=.43+.14*Math.sin(2.1*x+.7*z)+.12*Math.cos(3.4*z-x)
+        +.08*Math.sin(4*x+2.7*z)+.045*Math.cos(7*z-6*x)+.022*Math.sin(13*x+9*z)
+        -.19*Math.exp(-((edge-.34)**2)/.14);
+      samples.push({time,rim:T3.MathUtils.smoothstep(edge,0,.38+.14*Math.sin(3*x+4*z)),
+        mask:[Math.hypot(x-.95,z-.75)-.18,Math.hypot(x-1.7,z-.35)-.19,
+          Math.max(Math.abs(x+.95)-.60,Math.abs(z+.45)-.39)]});
+    }
+    updateMat=amount=>{
+      layer.visible=amount>0;
+      if(!layer.visible) return;
+      for(let i=0;i<pos.count;i++) {
+        const {time,rim,mask}=samples[i];
+        let deposit=rim*T3.MathUtils.smoothstep(amount,time-.05,time+.22);
+        for(let n=0;n<3;n++) if(picnicProps[n]?.visible)
+          deposit*=T3.MathUtils.smoothstep(mask[n],-.04,.13);
+        const h=deposit*(.036+.079*amount-.044*time);
+        pos.setY(i,h-.012);
+        const shade=.89+.11*T3.MathUtils.smoothstep(h,.009,.06);
+        colors.setXYZ(i,shade,shade,Math.min(1,shade+.025));
+      }
+      colors.needsUpdate=pos.needsUpdate=true;
+      geo.computeVertexNormals();
+    };
+  }
   let previousSnow = -1;
   function updateSnowForms() {
     const cover=Math.round(version.value*120)/120;
     if(cover===0 && shedCaps.size) {
       for(const crown of shedCaps.keys()) resetShedCap(crown);
     }
-    if(cover===previousSnow)return;
+    const mask=picnicProps.reduce((m,o,i)=>o?.visible ? m|(1<<i) : m,0);
+    if(mask!==lastPicnic || cover!==previousSnow) updateMat?.(cover);
+    lastPicnic=mask;
+    if(cover===previousSnow) return;
+    for(const tile of tiles.values()) tile.dirty=true;
     previousSnow=cover;
     shapeCrowns(cover);
     snowForms.forEach(update=>update(cover));
 
   }
   let sea=null;
-  sc.traverse(o=>{if(o.userData.snowSurface && !['chair','machine'].includes(o.parent?.userData.worldItem))coat(o);if(o.userData.seaSurface)sea=o;});
+  sc.traverse(o=>{if(o.userData.snowSurface && !['chair','machine','picnic'].includes(o.parent?.userData.worldItem))coat(o);if(o.userData.seaSurface)sea=o;});
   const seaOpacity=sea?.material.opacity;
 
   function flakeTexture(crystal) {
@@ -671,20 +770,6 @@
     mesh.rotation.x=-Math.PI/2;mesh.visible=false;group.add(mesh);return mesh;
   });
   let trackIndex=0,lastX=Infinity,lastZ=Infinity;
-  const surfaceRay = new T3.Raycaster();
-  surfaceRay.ray.direction.set(0,-1,0);
-  function snowHeight(x,z){
-    let y=0;
-    const hits=[];
-    surfaceRay.ray.origin.set(x,2,z);
-    for(const {mesh,x:cx,z:cz,reach} of patches){
-      if(!mesh.visible || Math.abs(x-cx)>reach || Math.abs(z-cz)>reach)continue;
-      hits.length=0;
-      T3.Mesh.prototype.raycast.call(mesh,surfaceRay,hits);
-      for(const hit of hits)y=Math.max(y,hit.point.y);
-    }
-    return y;
-  }
   function paw(x,z,dx,dz){
     if(!snowHeight(x,z) || Math.hypot(x-lastX,z-lastZ)<.26)return;
     const mesh=tracks[trackIndex++%tracks.length],side=trackIndex%2?.09:-.09;
