@@ -284,7 +284,27 @@
     }
   }
   const treeSnowBanks=[];
-  let bankGeometry;
+  // One continuous surface per tree. Overlapping landings share vertices.
+  const snowFields=new Map();
+  const settleSeconds=10, divisions=96, extent=5;
+  function fieldAt(x,z) {
+    let tree, best=Infinity;
+    for (const {g} of trees) {
+      const distance=Math.hypot(x-g.position.x,z-g.position.z);
+      if(distance<best) {best=distance;tree=g;}
+    }
+    if(best>extent) return null;
+    if(!snowFields.has(tree)) {
+      const geometry=new T3.PlaneGeometry(2*extent,2*extent,divisions,divisions);
+      geometry.rotateX(-Math.PI/2);
+      const count=geometry.attributes.position.count;
+      geometry.setAttribute('color',new T3.BufferAttribute(new Float32Array(count*3),3));
+      const mesh=snowMesh(group,geometry,bankIce);
+      mesh.position.set(tree.position.x,0,tree.position.z);
+      snowFields.set(tree,{mesh,heights:new Float32Array(count),dirty:true});
+    }
+    return snowFields.get(tree);
+  }
   const bankRay=new T3.Raycaster(), bankHits=[];
   function snowSurfaceHeight(x,z) {
     bankRay.ray.origin.set(x,4,z);
@@ -299,40 +319,85 @@
     }
     return height;
   }
-  function shapeTreeBank(bank) {
-    const radius=Math.sqrt(bank.mass);
-    bank.mesh.scale.set(radius*1.14,radius*.28,radius*.86);
-  }
-  function addTreeBank(x,z,mass) {
+  function addTreeBank(x,z,mass,age=0) {
     let nearest=null, distance=Infinity;
     for(const bank of treeSnowBanks) {
-      const d=Math.hypot(x-bank.mesh.position.x,z-bank.mesh.position.z);
+      const d=Math.hypot(x-bank.x,z-bank.z);
       if(d<distance) {distance=d; nearest=bank;}
     }
-    if(nearest && (distance<.45 || treeSnowBanks.length>=96)) {
-      nearest.mass=Math.min(2.5,nearest.mass+mass);
-      shapeTreeBank(nearest);
+    if(nearest && (distance<.32 || treeSnowBanks.length>=96)) {
+      const total=nearest.mass+mass;
+      nearest.age=(nearest.age*nearest.mass+age*mass)/total;
+      nearest.mass=Math.min(2.5,total);
+      nearest.field.dirty=true;
       return;
     }
-    bankGeometry ||= new T3.SphereGeometry(1,20,8,0,2*Math.PI,0,Math.PI/2);
-    const mesh=new T3.Mesh(bankGeometry,ice);
-    mesh.raycast=()=>{};
-    mesh.position.set(x,snowSurfaceHeight(x,z),z);
-    mesh.rotation.y=x+z;
-    group.add(mesh);
-    const bank={mesh,mass};
-    treeSnowBanks.push(bank);
-    shapeTreeBank(bank);
+
+    const field=fieldAt(x,z);
+    if(!field) return;
+    field.dirty=true;
+    treeSnowBanks.push({x,z,mass,age,field});
   }
-  function meltTreeBanks(lostCover) {
+
+  function rebuildField(field) {
+    const {mesh,heights}=field;
+    const {position,color}=mesh.geometry.attributes;
+    const step=2*extent/divisions;
+    heights.fill(0);
+    for(const bank of treeSnowBanks) {
+      if(bank.field!==field) continue;
+      const {x,z,mass,age}=bank;
+      const spread=T3.MathUtils.smoothstep(age,0,settleSeconds);
+      const radius=Math.sqrt(mass);
+      const width=(.10+radius*1.28)*(1+spread*.95);
+      const depth=width*.84;
+      const cx=(x-mesh.position.x+extent)/step, cz=(z-mesh.position.z+extent)/step;
+      // Fresh snow lands on top. As it settles, the underlying drift
+      // gradually covers the deposit; on grass a low, broad patch remains.
+      const base=spread===1 ? 0 : snowSurfaceHeight(x,z)*(1-spread);
+      const peak=base+radius*(.31-.21*spread);
+      for(let j=Math.max(0,Math.ceil(cz-depth/step));j<=Math.min(divisions,cz+depth/step);j++) {
+        for(let i=Math.max(0,Math.ceil(cx-width/step));i<=Math.min(divisions,cx+width/step);i++) {
+          const d=((i-cx)*step/width)**2+((j-cz)*step/depth)**2;
+          if(d>=1) continue;
+          const k=j*(divisions+1)+i;
+          const h=(peak+.018)*(1-d*d)**2;
+          heights[k]+=h*h;
+        }
+      }
+    }
+    for(let k=0;k<heights.length;k++) {
+      const h=Math.sqrt(heights[k]);
+      position.setY(k,h-.018);
+      const shade=.83+.17*T3.MathUtils.smoothstep(h,0,.085);
+      color.setXYZ(k,shade,shade,Math.min(1,shade+.025));
+    }
+    position.needsUpdate=color.needsUpdate=true;
+    mesh.geometry.computeVertexNormals();
+    mesh.geometry.computeBoundingSphere();
+    mesh.visible=true;
+    field.dirty=false;
+  }
+
+  let fieldTimer=0;
+  function settleTreeBanks(dt,lostCover) {
+    fieldTimer-=dt;
     for(let i=treeSnowBanks.length-1;i>=0;i--) {
       const bank=treeSnowBanks[i];
+      if(bank.age<settleSeconds || lostCover>0) bank.field.dirty=true;
+      bank.age=Math.min(settleSeconds,bank.age+dt);
       bank.mass=Math.max(0,bank.mass-lostCover*2);
-      if(bank.mass===0 || version.value<=0) {
-        group.remove(bank.mesh);
-        treeSnowBanks.splice(i,1);
-      } else shapeTreeBank(bank);
+      if(bank.mass===0 || version.value<=0) treeSnowBanks.splice(i,1);
     }
+    for(const [tree,field] of snowFields) {
+      if(!field.dirty) continue;
+      if(!treeSnowBanks.some(bank=>bank.field===field)) {
+        group.remove(field.mesh);
+        field.mesh.geometry.dispose();
+        snowFields.delete(tree);
+      } else if(fieldTimer<=0 || !field.mesh.visible) rebuildField(field);
+    }
+    if(fieldTimer<=0) fieldTimer=1/15;
   }
   function stepTreeSnow(dt) {
     for (let i=fallingTreeSnow.length-1;i>=0;i--) {
@@ -493,7 +558,6 @@
     previousSnow=cover;
     shapeCrowns(cover);
     snowForms.forEach(update=>update(cover));
-    for(const {mesh} of treeSnowBanks) mesh.position.y=snowSurfaceHeight(mesh.position.x,mesh.position.z);
 
   }
   let sea=null;
@@ -775,8 +839,8 @@
         else shapeCap(crown.geometry,previousSnow,state.hem);
       }
     }
-    if(version.value<coverBeforeStep) meltTreeBanks(coverBeforeStep-version.value);
     stepTreeSnow(dt);
+    settleTreeBanks(dt,Math.max(0,coverBeforeStep-version.value));
     if(sea)sea.material.opacity=seaOpacity+(1-seaOpacity)*Math.min(1,version.value*8);
     const daylight=T3.MathUtils.smoothstep(hour,4.5,7)*(1-T3.MathUtils.smoothstep(hour,17,19.5));
     moonFill.value=1-daylight;
@@ -805,7 +869,7 @@
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
       shedTreeSnow:Array.from(shedCaps,([crown,state])=>[crowns.indexOf(crown),Array.from(state.hem),state.refill]),
-      treeSnowBanks:treeSnowBanks.map(({mesh,mass})=>[mesh.position.x,mesh.position.z,mass]),
+      treeSnowBanks:treeSnowBanks.map(({x,z,mass,age})=>[x,z,mass,age]),
       auroraActive, auroraLight, fogTime, cover:version.value};
   }
 
@@ -830,8 +894,8 @@
     }
     if(version.value>0 && Array.isArray(state.treeSnowBanks)) {
       for(const entry of state.treeSnowBanks.slice(0,96)) {
-        if(Array.isArray(entry) && entry.length===3 && entry.every(Number.isFinite) && entry[2]>0)
-          addTreeBank(entry[0],entry[1],Math.min(2.5,entry[2]));
+        if(Array.isArray(entry) && [3,4].includes(entry.length) && entry.every(Number.isFinite) && entry[2]>0)
+          addTreeBank(entry[0],entry[1],Math.min(2.5,entry[2]),Math.max(0,Math.min(settleSeconds,entry[3]??0)));
       }
     }
     manual = VB_IS_DEV && state.manual === true;
