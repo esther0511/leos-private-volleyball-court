@@ -2248,6 +2248,7 @@ window.worldBirthdayCatReaction = () => {
 
     // 可掀開的蓋子（鉸鏈在後緣）
     o.parts.lid = new T3.Group();
+    o.parts.lid.name = 'basket-lid';
     o.parts.lid.position.set(cx, .63, cz - .42);
     o.art.add(o.parts.lid);
     cub(o.parts.lid, 1.3, .07, .88, 0, 0, .44, dk);

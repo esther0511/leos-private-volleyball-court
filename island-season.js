@@ -18,17 +18,28 @@
   // upward normal so trunks, undersides and moving props retain their color.
   const treated=new Set();
   function coat(object, peak = 0) {
+    const sheltered=object===lid?.parent;
     object.traverse(child=>{
-      if (!child.isMesh) return;
+      if (!child.isMesh || child.name==='basket-lid-snow') return;
+      const underLid=sheltered && child.parent===lid;
       for (const material of [].concat(child.material)) {
         if (treated.has(material) || (material.opacity===0 && !object.userData.snowSurface) ||
             !(material.isMeshLambertMaterial || material.isMeshBasicMaterial)) continue;
         treated.add(material);
         material.onBeforeCompile=shader=>{
-          shader.uniforms.islandCover=version;
+          shader.uniforms.islandCover=sheltered?insideSnow:version;
           shader.uniforms.peakBias={value:peak};
-          shader.vertexShader='varying vec3 snowPos; varying float snowUp;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-            '#include <begin_vertex>\n snowPos=(modelMatrix*vec4(position,1.)).xyz; snowUp=inverseTransformDirection(normalMatrix*normal,viewMatrix).y;');
+          shader.vertexShader='varying vec3 snowPos; varying float snowUp;\n'+shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+            snowPos=(modelMatrix*vec4(position,1.)).xyz;
+            snowUp=inverseTransformDirection(normalMatrix*normal,viewMatrix).y;
+            ${underLid?'if(normal.y>-.5) snowUp=0.;':''}`);
+          if(sheltered) {
+            shader.fragmentShader='varying vec3 snowPos; varying float snowUp; uniform float islandCover;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+              float dust=.5+.25*sin(snowPos.x*39.+snowPos.y*27.)+.25*cos(snowPos.z*43.-snowPos.x*18.);
+              float layer=smoothstep(.17+.32*dust,.74+.26*dust,islandCover);
+              diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.92,.98),layer*.56*clamp(snowUp,0.,1.));`);
+            return;
+          }
           shader.fragmentShader='varying vec3 snowPos; varying float snowUp; uniform float islandCover,peakBias;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
             vec2 p=snowPos.xz;
             float drift=.48+.26*sin(p.x*.14+sin(p.y*.12))+.20*cos(p.y*.21+p.x*.07);
@@ -37,7 +48,7 @@
             float islandSnowMask=smoothstep(limit-.024,limit+.024,islandCover)*smoothstep(.025,.06,islandCover)*smoothstep(.10,.35,slope);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.81,.91),islandSnowMask);`);
         };
-        material.customProgramCacheKey=()=> 'island-snow-v1';
+        material.customProgramCacheKey=()=> underLid?'basket-under-lid':sheltered?'basket-inside':'island-snow-v1';
         material.needsUpdate=true;
       }
     });
@@ -913,7 +924,7 @@
   const prop=id=>sc.children.find(o=>o.userData.worldItem===id);
   const matRoot=prop('picnic');
   const picnicProps=['glass','champagne','basket'].map(prop);
-  let lastPicnic=-1, updateMat;
+  let lastPicnic=-1, updateMat, matHeight;
   if(matRoot) {
     const rug=matRoot.children.find(o=>o.userData.snowSurface);
     const {width,height}=rug.children[0].geometry.parameters;
@@ -924,6 +935,12 @@
     geo.setAttribute('color',colors);
     const layer=snowMesh(matRoot,geo,bankIce);
     layer.position.y=rug.children[0].position.y;
+    matHeight=(x,z)=>{
+      if(Math.abs(x)>width/2 || Math.abs(z)>height/2)return null;
+      const {widthSegments:n,heightSegments:m}=geo.parameters;
+      const index=Math.round((z/height+.5)*m)*(n+1)+Math.round((x/width+.5)*n);
+      return layer.position.y+(layer.visible?Math.max(0,pos.getY(index)):0);
+    };
     const samples=[];
     for(let i=0;i<pos.count;i++) {
       const x=pos.getX(i),z=pos.getZ(i);
@@ -950,6 +967,131 @@
       }
       colors.needsUpdate=pos.needsUpdate=true;
       geo.computeVertexNormals();
+    };
+  }
+  // A closed basket shelters the food. Only the outer lid collects the
+  // existing snowfall, and once tipped it has to accumulate from scratch.
+  const basket=prop('basket'), lid=basket?.getObjectByName('basket-lid');
+  const insideSnow={value:0};
+  let lidLoad=null, stepBasket;
+  if(lid) {
+    const panel=lid.children[0], {width,height,depth}=panel.geometry.parameters;
+    const sheet=snowMesh(lid,new T3.PlaneGeometry(width,depth,30,20),driftIce);
+    sheet.name='basket-lid-snow';
+    sheet.geometry.rotateX(-Math.PI/2);
+    const pos=sheet.geometry.attributes.position;
+    let lastLoad=-1;
+    function shapeLid(load) {
+      sheet.visible=load>.008;
+      load=Math.round(load*240)/240;
+      if(!sheet.visible || lastLoad===load)return;
+      lastLoad=load;
+      for(let i=0;i<pos.count;i++) {
+        const x=pos.getX(i),z=pos.getZ(i);
+        const rim=Math.min(width/2-Math.abs(x),depth/2-Math.abs(z));
+        const edge=T3.MathUtils.smoothstep(rim,0,.085);
+        const wave=.077+.010*Math.sin(12*x+7*z)+.006*Math.cos(16*z-5*x);
+        const patch=T3.MathUtils.smoothstep(load,.007,.085+.033*Math.sin(x*14+z*9)+.034*Math.cos(z*17));
+        pos.setY(i,height/2-.003+edge*patch*(.005+wave*Math.sqrt(load)));
+      }
+      pos.needsUpdate=true;
+      sheet.geometry.computeVertexNormals();
+      sheet.geometry.computeBoundingSphere();
+    }
+
+    // One reusable batch of loose snow, released in world space so the lid
+    // can keep opening or close again without pulling the snow back with it.
+    const count=72, grains=new T3.InstancedMesh(new T3.SphereGeometry(1,7,5),ice,count);
+    grains.name='basket-falling-snow';
+    grains.frustumCulled=false;
+    grains.visible=false;
+    grains.raycast=()=>{};
+    group.add(grains);
+    const pieces=[], pose=new T3.Object3D(), direction=new T3.Quaternion();
+    const local=new T3.Vector3();
+    function release(load) {
+      lid.updateWorldMatrix(true,false);
+      lid.parent.getWorldQuaternion(direction);
+      const rows=Math.max(1,Math.ceil(count/6*Math.min(1,load/.095)));
+      for(let i=0;i<rows*6;i++) {
+        const z=depth*((i%6)+Math.random())/6;
+        const x=width*((Math.floor(i/6)+Math.random())/rows-.5);
+        const p=new T3.Vector3(x,height/2+.032,z+sheet.position.z-depth/2).applyMatrix4(lid.matrixWorld);
+        const v=new T3.Vector3(rnd(-.52,.52),rnd(-.72,.15),-rnd(.58,.97)-z*2.4).applyQuaternion(direction);
+        const size=(i%3===0?rnd(.075,.135):rnd(.016,.062))*Math.pow(load,.35);
+        pieces.push({p,v,size,age:0});
+      }
+      lidLoad=0;
+      sheet.visible=false;
+    }
+    function floorAt(p) {
+      if(matRoot?.visible) {
+        local.copy(p);
+        matRoot.worldToLocal(local);
+        const h=matHeight?.(local.x,local.z);
+        if(h!=null)return matRoot.position.y+h;
+      }
+      return snowHeight(p.x,p.z);
+    }
+    function fall(dt) {
+      let n=0;
+      for(let i=pieces.length-1;i>=0;i--) {
+        const piece=pieces[i],{p,v,size}=piece;
+        if(!piece.age) {
+          p.addScaledVector(v,dt);
+          p.y-=4.905*dt*dt;
+          v.y-=9.81*dt;
+          const floor=floorAt(p);
+          if(p.y>floor+size*.45) {
+            pose.scale.set(size*1.25,size*.74,size);
+          } else {
+            p.y=floor;
+            piece.age=.001;
+          }
+        }
+        if(piece.age) {
+          piece.age+=dt;
+          const settled=T3.MathUtils.smoothstep(piece.age,0,1.65);
+          if(settled>=1) {pieces.splice(i,1);continue;}
+          const r=size*(1.4+.8*settled);
+          pose.scale.set(r,size*.65*(1-settled),r*.84);
+        }
+        pose.position.copy(p);
+        pose.updateMatrix();
+        grains.setMatrixAt(n++,pose.matrix);
+      }
+      grains.count=n;
+      grains.visible=n>0;
+      if(n)grains.instanceMatrix.needsUpdate=true;
+    }
+    stepBasket=(dt,ceiling)=>{
+      if(!basket.visible) {
+        if(lidLoad!==null)lidLoad=Math.max(0,lidLoad-dt*.004);
+        insideSnow.value=Math.max(0,insideSnow.value-dt*.005);
+        sheet.visible=false;
+        if(pieces.length)fall(dt);
+        return;
+      }
+      const angle=-lid.rotation.x;
+      const rate=ceiling?Math.min(1,snow/snowRates[mode]):0;
+      const open=angle>1.35;
+      if(lidLoad!==null) {
+        if(!ceiling)lidLoad=Math.max(0,lidLoad-dt*.004);
+        else if(angle<.12 && lidLoad<ceiling)
+          lidLoad=Math.min(ceiling,lidLoad+dt*rate*ceiling/accumulationSeconds[mode]);
+      }
+      // Count actual exposure, including while the island is already at its
+      // snow ceiling. A short look inside should leave the food untouched.
+      if(open && ceiling)insideSnow.value=Math.min(1,insideSnow.value+dt*rate*snowRates[mode]/180);
+      else insideSnow.value=Math.max(0,insideSnow.value-dt*.005);
+      const load=lidLoad??version.value;
+      shapeLid(load);
+      sheet.position.z=panel.position.z-.135*T3.MathUtils.smoothstep(angle,.55,1.45);
+      if(angle>=1.45 && (load>0 || lidLoad===null)) {
+        if(sheet.visible && !pieces.length)release(load);
+        else {lidLoad=0;sheet.visible=false;}
+      }
+      if(pieces.length)fall(dt);
     };
   }
   let previousSnow = -1;
@@ -1226,6 +1368,7 @@
     if(version.value<ceiling) version.value=Math.min(ceiling,version.value+dt * ceiling / accumulationSeconds[mode] * Math.min(1, snow / snowRates[mode]));
     else if(!ceiling) version.value=Math.max(0,version.value-dt*.004);
     updateSnowForms();
+    stepBasket?.(dt,ceiling);
     if(ceiling && previousSnow>0) {
       for(const [crown,state] of shedCaps) {
         state.refill+=dt* snow/(snowRates[mode]*accumulationSeconds[mode]);
@@ -1278,6 +1421,7 @@
   }
   function snapshot() {
     return {mode, manual, weatherSlot, nightCheck, snow, clouds, mist, gust,
+      basketSnow:{lidLoad,inside:insideSnow.value},
       shedTreeSnow:Array.from(shedCaps,([crown,state])=>[crowns.indexOf(crown),Array.from(state.hem),state.refill]),
       treeSnowBanks:treeSnowBanks.map(({x,z,mass,age})=>[x,z,mass,age]),
       auroraActive, auroraLight, fogTime, cover:version.value};
@@ -1291,6 +1435,9 @@
     ({mode,nightCheck,snow,clouds,mist,gust,auroraLight,fogTime} = state);
     auroraActive = typeof state.auroraActive === 'boolean' ? state.auroraActive : Number.isFinite(state.auroraTime) && state.auroraTime>0;
     version.value = Math.max(0, Math.min(1, state.cover));
+    const stored=state.basketSnow;
+    lidLoad=Number.isFinite(stored?.lidLoad)?T3.MathUtils.clamp(stored.lidLoad,0,version.value):null;
+    insideSnow.value=Number.isFinite(stored?.inside)?T3.MathUtils.clamp(stored.inside,0,1):0;
     if(version.value>0 && Array.isArray(state.shedTreeSnow)) {
       for(const entry of state.shedTreeSnow.slice(0,crowns.length)) {
         if(!Array.isArray(entry)) continue;
