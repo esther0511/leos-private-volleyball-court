@@ -28,7 +28,7 @@
   async function authenticate(parent,admin,ready,report) {
     const api=await client(admin);
     if ((await api.auth.getSession()).data.session) return ready(api);
-    parent.replaceChildren(element('p',admin?'以創作者信箱登入':'驗證信箱後，除了能收到回信，也可以保存你在這座島上的回憶。'));
+    parent.replaceChildren(element('p',admin?'以創作者信箱登入':'登入後，進度和心情會自動存到雲端。換裝置用同一個信箱，就能接著玩。'));
     const input=element('input'); input.type='email';input.placeholder='電子信箱';input.autocomplete='email'; parent.append(input);
     button(parent,'寄送驗證碼',async()=>{
       const email=input.value.trim();
@@ -39,6 +39,7 @@
       button(parent,'登入',async()=>{
         const result=await api.auth.verifyOtp({email,token:code.value.trim(),type:'email'});
         if(result.error) throw result.error;
+        if(!admin)window.VBCloud?.signedIn(result.data.user.id);
         await ready(api);
       },report);
     },report);
@@ -289,7 +290,7 @@
         },report);
       },report);
     }else button(content,'交付紙條',choosePaper,report);
-    if (!mock && window.VBCloud) button(content,'雲端存檔',()=>window.VBCloud.open(),report);
+    if (!mock && window.VBCloud) button(content,'遊戲存檔',()=>window.VBCloud.open(),report);
   }
   root.userData.act=promptBird;
   const hit=new T3.Mesh(new T3.SphereGeometry(.58,10,8),new T3.MeshBasicMaterial({visible:false}));

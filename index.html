@@ -91,6 +91,10 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
   border-top:1px solid rgba(255,255,255,.22);
 }
 
+#manualSave summary{cursor:pointer;font-size:14px;font-weight:600;padding:9px 0}
+#manualSave .fileActions{display:flex;flex-wrap:wrap;gap:8px}
+#manualSave .fileActions .btn{flex:1 0 auto}
+#fileResult{font-size:13px}
 .foot .btn{
   font-size:13px;
   padding:7px 14px;
@@ -488,26 +492,19 @@ textarea::placeholder{color:rgba(29,42,80,.6)}
     <div class="top"><span>心情板</span><button class="btn" id="x">關閉</button></div>
     <div id="ems"></div>
     <textarea id="tx" maxlength="600" placeholder="把今天的心情，打在這裡…"></textarea>
-    <div class="row"><span id="hint">只存在你這台裝置的瀏覽器裡</span><button class="btn" id="send">寄出</button></div>
+    <div class="row"><span id="hint">進度只存在這個瀏覽器</span><button class="btn" id="send">寄出</button></div>
     <ul id="list"></ul>
     <div class="foot">
-
-  <button class="btn" id="dl" type="button">
-    下載紀錄
-  </button>
-
-  <button class="btn" id="ul" type="button">
-    匯入紀錄
-  </button>
-
-  <input
-    type="file"
-    id="ulFile"
-    accept=".json,application/json"
-    hidden
-  >
-
-</div>
+      <details id="manualSave">
+        <summary>手動備份</summary>
+        <div class="fileActions">
+          <button class="btn" id="dl" type="button">下載備份</button>
+          <button class="btn" id="ul" type="button">匯入備份</button>
+          <input type="file" id="ulFile" accept=".json,application/json" hidden>
+        </div>
+        <div id="fileResult" role="status"></div>
+      </details>
+    </div>
   <details class="sailingCredit">
     <summary>配樂</summary>
     <a href="https://www.scottbuckley.com.au/library/moonlight/" target="_blank" rel="noopener">Moonlight · Scott Buckley</a><br>
@@ -3958,7 +3955,7 @@ function openPad(){board.updateMatrixWorld(true);pad.hidden=false;pad.classList.
 function closePad(){flip();pad.classList.remove('on');setTimeout(()=>{pad.hidden=true;board.visible=true},520)}
 $('#x').onclick=closePad;$('#back').onclick=closePad;
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!pad.hidden)closePad()});
-let HINT='只存在你這台裝置的瀏覽器裡';
+let HINT='進度只存在這個瀏覽器';
 $('#send').onclick=()=>{const t=tx.value.trim();if(!t)return;
   notes.unshift({t,e:selE,d:Date.now()});save();tx.value='';selE=-1;drawEm();paint();sfxSend();
   bv.set(rnd(-1,1),12,rnd(-1,1));};
@@ -3983,9 +3980,12 @@ const VB_SAVE_KEYS = [
 ];
 
 function showMoodHint(message) {
+  const feedback = $('#fileResult');
+  if ($('#manualSave').open) feedback.textContent = message;
   $('#hint').textContent = message;
   clearTimeout(showMoodHint.timer);
   showMoodHint.timer = setTimeout(() => {
+    feedback.textContent = '';
     $('#hint').textContent = HINT;
   }, 2500);
 }
@@ -5799,8 +5799,8 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./world-items.js?v=cart-1"></script>
 <script src="./boat-cabin.js?v=cart-1"></script>
 <script src="./drift-bottles.js?v=jay-1205"></script>
-<script src="./cloud-save.js?v=reply-1"></script>
-<script src="./seabird.js?v=cloud-1"></script>
+<script src="./cloud-save.js?v=save-menu-2"></script>
+<script src="./seabird.js?v=save-menu-2"></script>
 <script src="./roam-controls.js?v=cat-closeup-1"></script>
 <script src="./island-season.js?v=joined-snow-2"></script>
 <script src="./weather-system.js?v=shared-sky-1"></script>

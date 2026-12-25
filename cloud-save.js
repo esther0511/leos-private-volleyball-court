@@ -21,14 +21,26 @@
   const element=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text});
   const dialog=element('dialog','');
   dialog.id='replyCloud';
-  dialog.setAttribute('aria-label','Mr. Reply 雲端存檔');
-  const header=element('header','Mr. Reply ・ 雲端存檔');
+  dialog.setAttribute('aria-label','遊戲存檔');
+  const header=element('header','遊戲存檔');
   const body=element('section',''),note=element('p','');
   note.setAttribute('role','status');
   const close=element('button','關閉');
   close.onclick=()=>dialog.close();
   header.append(close);
-  dialog.append(header,body,note);
+  // Keep the file controls available even when sign-in is unavailable.
+  const manual=document.querySelector('#manualSave');
+  const entry=element('button','遊戲存檔');
+  entry.className='btn';entry.type='button';
+  entry.setAttribute('aria-haspopup','dialog');
+  manual.before(entry);
+  const previous=element('div');
+  const account=element('details');
+  account.append(element('summary','帳號設定'));
+  const settings=element('div');
+  account.append(settings);
+  dialog.append(header,body,note,manual,account);
+  manual.append(previous);
   document.body.append(dialog);
   const style=element('style',`
     #replyCloud{box-sizing:border-box;width:min(380px,92vw);max-height:85dvh;overflow:auto;overscroll-behavior:contain;
@@ -45,22 +57,26 @@
     #replyCloud header button{font-size:13px;min-height:34px}
     #replyCloud [role=status]:not(:empty){color:#ffde81;margin-top:12px}
     #replyCloud .compare{background:#162b4f;padding:10px 12px;border-radius:10px}
-    #card .foot{flex-wrap:wrap}
+    #replyCloud details{border-top:1px solid #ffffff35;margin-top:12px;padding-top:4px}
+    #replyCloud summary{cursor:pointer;padding:9px 0;font-weight:600}
+    #replyCloud details button{width:100%}
+    #replyCloud details button+button,#replyCloud #manualSave>div:not(.fileActions) button{margin-top:8px}
+    #replyCloud #manualSave .fileActions .btn{width:auto;font-size:14px}
+    #replyCloud details+details{margin-top:4px}
+    #replyCloud .email{color:#d4e1fa;font-size:13px}
+    #replyCloud section>button:only-of-type{background:#ffde81;color:#1d2a50;font-weight:700}
   `);
   document.head.append(style);
-  const entry=element('button','Mr. Reply 雲端存檔');
-  entry.className='btn';entry.type='button';
-  document.querySelector('#dl').before(entry);
   const report=t=>{note.textContent=t;};
   function status(t) {
     HINT=t;
     document.querySelector('#hint').textContent=t;
   }
   function line(t,cls='') {const p=element('p',t);p.className=cls;body.append(p);}
-  function action(text,fn,primary=false) {
+  function action(text,fn,primary=false,parent=body) {
     const b=element('button',text);
     if(primary)b.className='primary';
-    body.append(b);
+    parent.append(b);
     b.onclick=async()=>{
       if(working)return;
       working=true;b.disabled=true;report('');
@@ -69,21 +85,38 @@
     };
   }
   let client,login,connected,working=false,paused=false,running=false,timer,conflict=false;
-  let lastCheck=0,baseline=null,staleTab=false;
-  const offline='已保留本機進度，連線後會再試';
-  const mismatch='兩邊進度不同，請開啟 Mr. Reply 雲端存檔選擇';
+  let lastCheck=0,baseline=null,staleTab=false,reloading=false;
+  const offline='已存在這台裝置，連上網路後會再試。';
+  const mismatch='兩邊進度不同，請到「遊戲存檔」選一份繼續玩。';
+  const days=s=>JSON.parse(s['vb-visit-dates']);
+  const pristine=s=>days(s).length===1 &&
+    !JSON.parse(s['vb-notes']||'[]').length &&
+    !s['vb-boat-cabin-v1'] && !s['vb-cat-cape-year'] &&
+    ['vb-items-seen','vb-items-touched','vb-item-layout'].every(k=>!Object.keys(JSON.parse(s[k]||'{}')).length);
+  // A visit is recorded before login. Track gameplay separately so a new day
+  // alone doesn't look like two independently edited saves.
+  async function stamp(s) {
+    const values=VB_SAVE_KEYS.filter(k=>k!=='vb-visit-dates').map(k=>s[k]);
+    const bytes=new TextEncoder().encode(JSON.stringify(values));
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
+  }
   async function request(api,uid,storage,expected) {
     const args={player:uid};
     if(storage){args.expected=expected;args.payload=validate(storage);}
     const {data,error}=await api.rpc('player_progress',args);
-    if(error) throw Error('無法同步，請檢查網路與登入狀態。本機進度已保留。');
+    if(error) throw Error('暫時連不上雲端，進度還在這台裝置。');
     return data;
   }
-  function bind(uid,row,s) {
-    const link={uid,revision:row.revision,updated:row.updated};
-    vbStore.setItem(linkKey,JSON.stringify(link));
+  function stillHere(link) {
+    const now=getLink();
+    return !staleTab && now?.uid===link?.uid && now?.revision===link?.revision && now?.disabled===link?.disabled;
+  }
+  function bind(uid,row,s,hash) {
+    const link={uid,revision:row.revision,updated:row.updated,stamp:hash,days:days(s)};
+    const encoded=JSON.stringify(link);
+    if(vbStore.getItem(linkKey)!==encoded)vbStore.setItem(linkKey,encoded);
     baseline=s;conflict=false;lastCheck=Date.now();
-    entry.textContent='Mr. Reply 雲端存檔';
+    entry.textContent='遊戲存檔';
     status('已同步至 Mr. Reply 雲端');
   }
   function remember(s) {
@@ -93,119 +126,169 @@
   }
   function block() {
     conflict=true;status(mismatch);
-    entry.textContent='Mr. Reply ・ 選擇進度';
+    entry.textContent='遊戲存檔・選擇進度';
   }
   function schedule(delay=1500) {
     clearTimeout(timer);
     timer=setTimeout(flush,delay);
   }
+  function checkCurrent(link,s) {
+    if(!stillHere(link)||!equal(s,snapshot()))throw Error('進度剛有變動，請再試一次。');
+  }
+  async function loadRemote(uid,link,local,remote,automatic) {
+    const saved=remote.storage;
+    const hash=await stamp(saved);
+    checkCurrent(link,local);
+    // Never reload over an unfinished note or letter.
+    if([...document.querySelectorAll('textarea')].some(el=>el.getClientRects().length && el.value.trim())){
+      status('請先寫完手上的文字，再開啟遊戲存檔。');
+      throw Error('請先寫完手上的文字，再開啟遊戲存檔。');
+    }
+    const next={...saved};
+    if(automatic)next['vb-visit-dates']=JSON.stringify([...new Set([...days(saved),...days(local)])].sort());
+    validate(next);
+    remember(local);
+    reloading=true;
+    try {
+      bind(uid,remote,saved,hash);
+      restoreGameSave(next);
+    } catch(e) {
+      reloading=false;baseline=null;
+      if(link)vbStore.setItem(linkKey,JSON.stringify(link));else vbStore.removeItem(linkKey);
+      throw e;
+    }
+  }
+  // The same decision applies on login, on a fresh page and after reconnecting.
+  async function syncProgress(api,uid,interactive=false) {
+    const link=getLink();
+    if(link?.uid!==uid || link.disabled || staleTab || reloading)return;
+    const remote=await request(api,uid);
+    if(!stillHere(link))throw Error('其他分頁已更新，請重新整理。');
+    if((!interactive&&paused)||reloading)return;
+    const local=validate(snapshot());
+    const hash=await stamp(local);
+    checkCurrent(link,local);
+    if(!interactive&&paused)return;
+    if(remote) {
+      const other=validate(remote.storage);
+      if(equal(local,other)) {bind(uid,remote,local,hash);return;}
+      if(remote.revision!==link.revision) {
+        const clean=link.stamp===hash && link.days?.every(d=>days(local).includes(d));
+        if(clean || (!link.revision && pristine(local))) {
+          await loadRemote(uid,link,local,remote,true);
+          return;
+        }
+        block();return {local,remote,link};
+      }
+      if(VB_SAVE_KEYS.some(k=>local[k]===null && other[k]!==null) ||
+          days(other).some(d=>!days(local).includes(d))) {
+        block();return {local,remote,link};
+      }
+    } else {
+      if(link.revision)throw Error('找不到之前的雲端存檔，已保留這台裝置的進度。');
+      remember(local);
+    }
+    const row=await request(api,uid,local,remote?.revision??null);
+    if(!stillHere(link))throw Error('其他分頁已更新，請重新整理。');
+    if(row.conflict) {lastCheck=0;schedule(250);throw Error('另一台裝置剛存檔，請再試一次。');}
+    bind(uid,row,local,hash);
+    if(!equal(local,snapshot())){status('正在存檔…');schedule();}
+  }
   async function flush() {
-    if(paused||running||working||conflict||staleTab)return;
+    if(paused||running||working||conflict||staleTab||reloading)return;
     running=true;
     try {
       const link=getLink();
-      if(!link)return;
-      const local=validate(snapshot());
-      if(baseline && equal(local,baseline) && Date.now()-lastCheck<90000){status('已同步至 Mr. Reply 雲端');return;}
+      if(!link||link.disabled)return;
+      if(baseline && equal(snapshot(),baseline) && Date.now()-lastCheck<90000){status('已同步至 Mr. Reply 雲端');return;}
       if(!navigator.onLine){status(offline);return;}
       const api=await client();
       const session=(await api.auth.getSession()).data.session;
-      if(session?.user.id!==link.uid){status('請用原信箱重新驗證，進度留在本機');return;}
-      if(!baseline||equal(local,baseline)) {
-        const remote=await request(api,link.uid);
-        if(paused||staleTab)return;
-        if(!remote)return block();
-        const other=validate(remote.storage);
-        if(equal(local,other)) {bind(link.uid,remote,local);return;}
-        if(remote.revision!==link.revision || VB_SAVE_KEYS.some(k=>local[k]===null && other[k]!==null))return block();
-        baseline=other;
-      }
-      // Never let a cleared or partially reset browser replace a richer save silently.
-      if(VB_SAVE_KEYS.some(k=>local[k]===null && baseline[k]!==null) ||
-          JSON.parse(local['vb-visit-dates']).length < JSON.parse(baseline['vb-visit-dates']).length) return block();
-      if(paused||staleTab||getLink()?.revision!==link.revision)return;
-      const row=await request(api,link.uid,local,link.revision);
-      if(row.conflict)return block();
-      if(!staleTab && getLink()?.uid===link.uid)bind(link.uid,row,local);
-    } catch {status(offline);}
+      if(session?.user.id!==link.uid){status('請用原信箱重新登入，進度還在這台裝置。');return;}
+      if(!paused && stillHere(link))await syncProgress(api,link.uid);
+    } catch(e) {status(navigator.onLine && e.message?.startsWith('請先寫完')?e.message:offline);}
     finally{running=false;}
   }
-  function backupButton() {
-    if(vbStore.getItem(backupKey))action('下載上次切換前的備份',()=>{
-      saveJsonFile(JSON.parse(vbStore.getItem(backupKey)),'排球場切換前備份.json');
-    });
+  function accountControls(api,uid) {
+    settings.replaceChildren();account.hidden=false;
+    const link=getLink();
+    if(link?.uid===uid && !link.disabled)action('關閉這台裝置的雲端存檔',()=>{
+      if(!confirm('之後只會存在這台裝置。確定關閉雲端存檔？'))return;
+      if(!stillHere(link))throw Error('請重新整理遊戲。');
+      vbStore.setItem(linkKey,JSON.stringify({...link,disabled:true}));
+      baseline=null;conflict=false;entry.textContent='遊戲存檔';
+      status('進度只存在這個瀏覽器');dialog.close();
+    },false,settings);
+    action('登出 Mr. Reply',async()=>{
+      if(!confirm('登出後，這台裝置仍會保留遊戲進度。確定登出？'))return;
+      const {error}=await api.auth.signOut({scope:'local'});
+      if(error)throw error;
+      status('已登出，進度只存在這個瀏覽器');
+      location.reload();
+    },false,settings);
   }
-  async function compare(api) {
+  async function compare(api,enable=false) {
     const {data,error}=await api.auth.getUser();
     if(error||!data.user?.email)throw Error('請重新驗證信箱。');
     const {id:uid,email}=data.user;
     const link=getLink();
     if(staleTab)throw Error('另一分頁已更新存檔，請重新整理。');
-    const remote=await request(api,uid);
     if(!dialog.open)return;
-    const local=validate(snapshot());
-    if(remote) validate(remote.storage);
-    body.replaceChildren();report('');
-    line(email);
-    const same=link?.uid===uid;
-    const linked=same && remote && link.revision===remote.revision;
-    const matches=remote && equal(local,remote.storage);
-    if(link && !same) {
-      line('這台裝置已綁定其他帳號。請先用原信箱登入，未變更任何存檔。');
-    } else {
-      line('這台裝置\n'+summary(local),'compare');
-      if(remote)line('雲端　'+new Date(remote.updated).toLocaleString('zh-TW')+'\n'+summary(remote.storage),'compare');
-      if(linked && matches) {
-        bind(uid,remote,local);
-        line('自動存檔已開啟。離線時會先保存在這台裝置。');
-      } else {
-        if(!link)line('開啟後會自動同步遊戲進度、心情板、日誌、背包與設定。只想收信也可以保留本機存檔。');
-        if(remote && !matches) {
-          line('兩份進度會分開保留，切換前會先備份。請選擇要繼續的進度。');
-          action('取回雲端進度並開啟同步',async()=>{
-            if(!confirm('將備份本機進度，再以雲端進度重新載入遊戲。確定繼續？'))return;
-            const current=await request(api,uid);
-            if(current?.revision!==remote.revision||staleTab) return compare(api);
-            remember(validate(snapshot()));
-            try {
-              bind(uid,current,current.storage);
-              restoreGameSave(current.storage);
-            } catch(e) {
-              if(link)vbStore.setItem(linkKey,JSON.stringify(link));else vbStore.removeItem(linkKey);
-              baseline=null;throw e;
-            }
-          },true);
-        }
-        action(!remote?'備份本機並開啟自動存檔':matches?'開啟自動存檔':'使用本機進度更新雲端',async()=>{
-          const now=validate(snapshot());
-          if(staleTab||!equal(local,now))return compare(api);
-          if(remote&&!matches&&!confirm('要用這台裝置的進度取代雲端紀錄嗎？會先在本機備份原本的雲端進度。'))return;
-          remember(remote?.storage||now);
-          const row=matches?remote:await request(api,uid,now,remote?.revision||null);
-          if(row.conflict){block();return compare(api);}
-          bind(uid,row,now);
-          await compare(api);
-        },!remote||matches);
-        if(!link)action('暫時只用本機存檔',()=>dialog.close());
-      }
+    body.replaceChildren();previous.replaceChildren();report('');
+    line('Mr. Reply ・ '+email,'email');
+    if(link && link.uid!==uid) {
+      accountControls(api,uid);
+      line('這台裝置有其他帳號的進度。請登出後用原信箱登入。');
+      return;
     }
-    if(!link||same)backupButton();
-    if(same)action('停止這台裝置的自動同步',()=>{
-      if(!confirm('本機和雲端紀錄都會保留。確定停止同步？'))return;
-      vbStore.removeItem(linkKey);baseline=null;conflict=false;
-      entry.textContent='Mr. Reply 雲端存檔';
-      status('自動同步已停止，進度保存在本機');dialog.close();
-    });
-    action('登出 Mr. Reply',async()=>{
-      if(!confirm('登出後停止同步，本機遊戲紀錄仍會保留在此瀏覽器。'))return;
-      const {error}=await api.auth.signOut({scope:'local'});
-      if(error)throw error;
-      location.reload();
+    if(link?.disabled && !enable) {
+      accountControls(api,uid);
+      line('目前只存在這台裝置。');
+      action('重新開啟雲端存檔',()=>compare(api,true),true);
+      return;
+    }
+    if(!link || link.disabled) {
+      vbStore.setItem(linkKey,JSON.stringify(link?{...link,disabled:false}:{uid}));
+    }
+    report('正在同步進度…');
+    const choice=await syncProgress(api,uid,true);
+    if(!dialog.open||reloading)return;
+    if(staleTab)throw Error('另一分頁已更新存檔，請重新整理。');
+    report('');accountControls(api,uid);
+    if(vbStore.getItem(backupKey))action('下載上次切換前的備份',()=>{
+      saveJsonFile(JSON.parse(vbStore.getItem(backupKey)),'排球場切換前備份.json');
+    },false,previous);
+    if(!choice) {
+      line('已開啟自動存檔。換手機或電腦，用同一個信箱登入就能接著玩。');
+      line(summary(snapshot()),'compare');
+      return;
+    }
+    const {local,remote,link:active}=choice;
+    line('兩邊的進度不一樣。想用哪一份繼續玩？');
+    const last=active.updated?'　上次同步 '+new Date(active.updated).toLocaleString('zh-TW'):'';
+    line('這台裝置'+last+'\n'+summary(local),'compare');
+    line('雲端　'+new Date(remote.updated).toLocaleString('zh-TW')+'\n'+summary(remote.storage),'compare');
+    action('用雲端進度繼續玩',async()=>{
+      if(!confirm('會先備份這台裝置的進度，再載入雲端進度。確定繼續？'))return;
+      const current=await request(api,uid);
+      if(current?.revision!==remote.revision)return compare(api);
+      await loadRemote(uid,active,local,current,false);
+    },true);
+    action('用這台裝置的進度取代雲端',async()=>{
+      if(!confirm('會先備份雲端進度，再換成這台裝置的進度。確定繼續？'))return;
+      const hash=await stamp(local);
+      checkCurrent(active,local);
+      remember(remote.storage);
+      const row=await request(api,uid,local,remote.revision);
+      if(row.conflict)return compare(api);
+      if(stillHere(active))bind(uid,row,local,hash);
+      await compare(api);
     });
   }
   async function open() {
     if(dialog.open)return;
-    paused=true;dialog.showModal();body.replaceChildren();report('正在確認存檔…');
+    manual.open=false;account.open=false;account.hidden=true;previous.replaceChildren();
+    paused=true;dialog.showModal();dialog.scrollTop=0;body.replaceChildren();report('正在確認存檔…');
     try {
       while(running)await new Promise(resolve=>setTimeout(resolve,80));
       if(!dialog.open)return;
@@ -223,13 +306,19 @@
     open,
     init(getClient,authenticate,onSession) {
       client=getClient;login=authenticate;connected=onSession;
-      try{if(getLink()){status('正在確認雲端進度…');schedule(100);}}catch{}
+      try{if(getLink()&&!getLink().disabled){status('正在確認雲端進度…');schedule(100);}}catch{}
     },
-    offer(){if(!getLink())void open();}
+    signedIn(uid) {
+      // A verified login can finish syncing even if the player closes the
+      // panel immediately. Preserve opt-outs and other accounts' saves.
+      if(!getLink()&&!staleTab)vbStore.setItem(linkKey,JSON.stringify({uid}));
+      schedule();
+    },
+    offer(){const link=getLink();if(!link?.revision&&!link?.disabled)void open();}
   };
   addEventListener('vb-progress',()=>{
     if(!paused&&!conflict&&!staleTab) {
-      try {if(getLink())status('本機已儲存，等待雲端同步');} catch {}
+      try {if(getLink()&&!getLink().disabled)status('本機已儲存，等待雲端同步');} catch {}
       schedule();
     }
   });
@@ -239,6 +328,6 @@
       staleTab=true;status('其他分頁已變更進度，請重新整理');
     }
   });
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)void flush();else schedule(250);});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)void flush();else {lastCheck=0;schedule(250);}});
   setInterval(()=>{if(!document.hidden)void flush();},20000);
 })();
