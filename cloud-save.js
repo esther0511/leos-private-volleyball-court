@@ -28,19 +28,12 @@
   const close=element('button','關閉');
   close.onclick=()=>dialog.close();
   header.append(close);
-  // Keep the file controls available even when sign-in is unavailable.
-  const manual=document.querySelector('#manualSave');
   const entry=element('button','遊戲存檔');
   entry.className='btn';entry.type='button';
   entry.setAttribute('aria-haspopup','dialog');
-  manual.before(entry);
-  const previous=element('div');
-  const account=element('details');
-  account.append(element('summary','帳號設定'));
-  const settings=element('div');
-  account.append(settings);
-  dialog.append(header,body,note,manual,account);
-  manual.append(previous);
+  document.querySelector('#card .foot').append(entry);
+  const footer=element('footer');
+  dialog.append(header,body,note,footer);
   document.body.append(dialog);
   const style=element('style',`
     #replyCloud{box-sizing:border-box;width:min(380px,92vw);max-height:85dvh;overflow:auto;overscroll-behavior:contain;
@@ -57,12 +50,7 @@
     #replyCloud header button{font-size:13px;min-height:34px}
     #replyCloud [role=status]:not(:empty){color:#ffde81;margin-top:12px}
     #replyCloud .compare{background:#162b4f;padding:10px 12px;border-radius:10px}
-    #replyCloud details{border-top:1px solid #ffffff35;margin-top:12px;padding-top:4px}
-    #replyCloud summary{cursor:pointer;padding:9px 0;font-weight:600}
-    #replyCloud details button{width:100%}
-    #replyCloud details button+button,#replyCloud #manualSave>div:not(.fileActions) button{margin-top:8px}
-    #replyCloud #manualSave .fileActions .btn{width:auto;font-size:14px}
-    #replyCloud details+details{margin-top:4px}
+    #replyCloud footer button{margin-top:16px;width:100%;background:transparent}
     #replyCloud .email{color:#d4e1fa;font-size:13px}
     #replyCloud section>button:only-of-type{background:#ffde81;color:#1d2a50;font-weight:700}
   `);
@@ -117,7 +105,7 @@
     if(vbStore.getItem(linkKey)!==encoded)vbStore.setItem(linkKey,encoded);
     baseline=s;conflict=false;lastCheck=Date.now();
     entry.textContent='遊戲存檔';
-    status('已同步至 Mr. Reply 雲端');
+    status('已同步至雲端');
   }
   function remember(s) {
     const copy=JSON.stringify(envelope(s));
@@ -200,7 +188,7 @@
     try {
       const link=getLink();
       if(!link||link.disabled)return;
-      if(baseline && equal(snapshot(),baseline) && Date.now()-lastCheck<90000){status('已同步至 Mr. Reply 雲端');return;}
+      if(baseline && equal(snapshot(),baseline) && Date.now()-lastCheck<90000){status('已同步至雲端');return;}
       if(!navigator.onLine){status(offline);return;}
       const api=await client();
       const session=(await api.auth.getSession()).data.session;
@@ -209,55 +197,40 @@
     } catch(e) {status(navigator.onLine && e.message?.startsWith('請先寫完')?e.message:offline);}
     finally{running=false;}
   }
-  function accountControls(api,uid) {
-    settings.replaceChildren();account.hidden=false;
-    const link=getLink();
-    if(link?.uid===uid && !link.disabled)action('關閉這台裝置的雲端存檔',()=>{
-      if(!confirm('之後只會存在這台裝置。確定關閉雲端存檔？'))return;
-      if(!stillHere(link))throw Error('請重新整理遊戲。');
-      vbStore.setItem(linkKey,JSON.stringify({...link,disabled:true}));
-      baseline=null;conflict=false;entry.textContent='遊戲存檔';
-      status('進度只存在這個瀏覽器');dialog.close();
-    },false,settings);
-    action('登出 Mr. Reply',async()=>{
-      if(!confirm('登出後，這台裝置仍會保留遊戲進度。確定登出？'))return;
+  function showLogout(api) {
+    footer.replaceChildren();
+    action('登出目前帳號',async()=>{
+      if(!confirm('確定要在這個瀏覽器登出目前帳號嗎？遊戲進度會保留。'))return;
       const {error}=await api.auth.signOut({scope:'local'});
-      if(error)throw error;
-      status('已登出，進度只存在這個瀏覽器');
+      if(error)throw Error('登出失敗，請確認網路連線後再試。');
+      reloading=true;
+      status('已登出，進度保留在這個瀏覽器。');
       location.reload();
-    },false,settings);
+    },false,footer);
   }
-  async function compare(api,enable=false) {
+  async function compare(api) {
     const {data,error}=await api.auth.getUser();
     if(error||!data.user?.email)throw Error('請重新驗證信箱。');
     const {id:uid,email}=data.user;
     const link=getLink();
     if(staleTab)throw Error('另一分頁已更新存檔，請重新整理。');
     if(!dialog.open)return;
-    body.replaceChildren();previous.replaceChildren();report('');
-    line('Mr. Reply ・ '+email,'email');
+    body.replaceChildren();report('');
+    line('目前帳號 ・ '+email,'email');
     if(link && link.uid!==uid) {
-      accountControls(api,uid);
       line('這台裝置有其他帳號的進度。請登出後用原信箱登入。');
       return;
     }
-    if(link?.disabled && !enable) {
-      accountControls(api,uid);
-      line('目前只存在這台裝置。');
-      action('重新開啟雲端存檔',()=>compare(api,true),true);
+    if(link?.disabled) {
+      line('目前只存在這個瀏覽器。要恢復自動存檔，請登出後再用同一個信箱登入。');
       return;
     }
-    if(!link || link.disabled) {
-      vbStore.setItem(linkKey,JSON.stringify(link?{...link,disabled:false}:{uid}));
-    }
+    if(!link)vbStore.setItem(linkKey,JSON.stringify({uid}));
     report('正在同步進度…');
     const choice=await syncProgress(api,uid,true);
     if(!dialog.open||reloading)return;
     if(staleTab)throw Error('另一分頁已更新存檔，請重新整理。');
-    report('');accountControls(api,uid);
-    if(vbStore.getItem(backupKey))action('下載上次切換前的備份',()=>{
-      saveJsonFile(JSON.parse(vbStore.getItem(backupKey)),'排球場切換前備份.json');
-    },false,previous);
+    report('');
     if(!choice) {
       line('已開啟自動存檔。要換裝置的話，用同一個信箱登入就可以繼續玩。');
       line(summary(snapshot()),'compare');
@@ -287,13 +260,18 @@
   }
   async function open() {
     if(dialog.open)return;
-    manual.open=false;account.open=false;account.hidden=true;previous.replaceChildren();
+    footer.replaceChildren();
     paused=true;dialog.showModal();dialog.scrollTop=0;body.replaceChildren();report('正在確認存檔…');
     try {
       while(running)await new Promise(resolve=>setTimeout(resolve,80));
       if(!dialog.open)return;
       report('');
-      await login(body,false,async api=>{connected(api);await compare(api);},report);
+      await login(body,false,async api=>{
+        if(!dialog.open)return;
+        connected(api);
+        try {await compare(api);}
+        finally {if(dialog.open&&!reloading)showLogout(api);}
+      },report);
     } catch(e) {
       report(e.message||offline);
       action('重新連線',()=>{dialog.close();return open();});
@@ -310,8 +288,11 @@
     },
     signedIn(uid) {
       // A verified login can finish syncing even if the player closes the
-      // panel immediately. Preserve opt-outs and other accounts' saves.
-      if(!getLink()&&!staleTab)vbStore.setItem(linkKey,JSON.stringify({uid}));
+      // panel immediately. Only a new login can resume a legacy opt-out.
+      if(staleTab)return;
+      const link=getLink();
+      if(!link)vbStore.setItem(linkKey,JSON.stringify({uid}));
+      else if(link.uid===uid && link.disabled)vbStore.setItem(linkKey,JSON.stringify({...link,disabled:false}));
       schedule();
     },
     offer(){const link=getLink();if(!link?.revision&&!link?.disabled)void open();}
