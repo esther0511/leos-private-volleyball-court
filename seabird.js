@@ -84,7 +84,7 @@
     async function setup(){
       version++;api=null;root.replaceChildren(actions,list,msg);actions.replaceChildren();list.replaceChildren();report('');
       if(mode.value==='mock'){
-        for(const [name,cmd] of [['召喚 Mr. Reply／測試降落','summon'],['召喚 Mr. Reply 到船首','boat'],['測試紙條交付','paper'],['測試領取回信','interact'],['模擬下一次傳送失敗','fail'],['重新載入測試球場','reload']])
+        for(const [name,cmd] of [['召喚 Mr. Reply／測試降落','summon'],['召喚 Mr. Reply 到船尾','boat'],['測試紙條交付','paper'],['測試領取回信','interact'],['模擬下一次傳送失敗','fail'],['重新載入測試球場','reload']])
           button(actions,name,async()=>{if(cmd==='reload'){document.getElementById('preview').contentWindow.location.reload();return;}
             if(cmd==='summon'||cmd==='boat')document.getElementById('visitDay').value='31';
             await game().VBGull.dev.test(cmd);await refresh();},report);
@@ -357,7 +357,8 @@
     const sailing=window.VBBoatAccess.isSailing(),boat=onBoat && availableBoat();
     if(boat){
       boat.art.updateWorldMatrix(true,false);
-      boat.art.localToWorld(boatPoint.set(0,.74,-1.42));
+      // Aft cabin roof, clear of the backpack, letter and journal.
+      boat.art.localToWorld(boatPoint.set(0,.9115,1.24));
       if(sailing && !wasSailing && state==='idle' && !busy && panel.hidden && Math.random()<.40)
         setState('visiting-out');
     }else if(onBoat){

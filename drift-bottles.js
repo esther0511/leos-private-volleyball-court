@@ -1689,6 +1689,22 @@ C
         false
       );
 
+    // Keep generous touch targets, but resolve overlapping deck targets
+    // using the visible models before falling back to the nearest box.
+    if (intersections.length > 1 && objectHits.includes(intersections[0].object)) {
+      const deck = new Map();
+      for (const {object} of intersections) {
+        if (objectHits.includes(object)) deck.set(object.parent, object);
+      }
+      if (deck.size > 1) {
+        const surface = raycast.intersectObjects([...deck.keys()], true)
+          .find(h => h.object.visible && h.object.material.opacity > 0);
+        for (let node = surface?.object; node; node = node.parent) {
+          if (deck.has(node)) return deck.get(node);
+        }
+      }
+    }
+
     for (const hit of intersections) {
       const obj = hit.object;
 

@@ -144,14 +144,15 @@
   fallingSnowMaterial.onBeforeCompile=ice.onBeforeCompile;
   fallingSnowMaterial.morphTargets=true;
   fallingSnowMaterial.morphNormals=true;
-  function makeSnowSlab(faces, surface, halfThickness=.012) {
+  function makeSnowSlab(faces, surface, halfThickness=.012, flat=false) {
     const vertices = [], indices = [], lookup = new Map(), edges = new Map();
     function vertex(id) {
       if (lookup.has(id)) return lookup.get(id);
       const n = vertices.length / 3;
       const x=surface.getX(id), y=surface.getY(id), z=surface.getZ(id);
       const innerRadius=1-2*halfThickness;
-      vertices.push(x,y,z,x*innerRadius,y*innerRadius,z*innerRadius);
+      if(flat) vertices.push(x,y,z,x,y-2*halfThickness,z);
+      else vertices.push(x,y,z,x*innerRadius,y*innerRadius,z*innerRadius);
       lookup.set(id,n);
       return n;
     }
@@ -168,7 +169,7 @@
     const top = id => new T3.Vector3().fromArray(vertices,3*id);
     for (const [u,v] of edges.values()) {
       const a=top(u), b=top(v);
-      const side=b.clone().sub(a).cross(a.clone().add(b)).normalize();
+      const side=b.clone().sub(a).cross(flat ? new T3.Vector3(0,1,0) : a.clone().add(b)).normalize();
       for (const id of [u,v]) {
         if (!outward.has(id)) outward.set(id,new T3.Vector3());
         outward.get(id).add(side);
@@ -180,8 +181,9 @@
       side.normalize();
       for(let step=1;step<6;step++) {
         const angle=Math.PI*step/6;
-        const p=a.clone().multiplyScalar(1-halfThickness*(1-Math.cos(angle)))
-          .addScaledVector(side,halfThickness*a.length()*Math.sin(angle));
+        const inset=halfThickness*(1-Math.cos(angle));
+        const p=flat ? a.clone().setY(a.y-inset) : a.clone().multiplyScalar(1-inset);
+        p.addScaledVector(side,halfThickness*(flat ? 1 : a.length())*Math.sin(angle));
         ring.push(vertices.length/3);
         vertices.push(p.x,p.y,p.z);
       }
@@ -999,28 +1001,43 @@
       sheet.geometry.computeBoundingSphere();
     }
 
-    // One reusable batch of loose snow, released in world space so the lid
-    // can keep opening or close again without pulling the snow back with it.
-    const count=72, grains=new T3.InstancedMesh(new T3.SphereGeometry(1,7,5),ice,count);
-    grains.name='basket-falling-snow';
-    grains.frustumCulled=false;
-    grains.visible=false;
-    grains.raycast=()=>{};
-    group.add(grains);
-    const pieces=[], pose=new T3.Object3D(), direction=new T3.Quaternion();
-    const local=new T3.Vector3();
+    // Fracture the lid cover into three broad pieces with the same rolled
+    // edges as the snow on the trees. Offsets are relative to the moving sheet.
+    const sections=[
+      [-.35,  .00, .26,.38, -.49],
+      [ .25,  .20, .32,.17,  .20],
+      [ .25, -.21, .31,.16,  .52]
+    ];
+    const pieces=[], local=new T3.Vector3();
+    function lidSlab(rx,rz,half,phase) {
+      const points=[0,half*1.24,0],faces=[],n=20;
+      const rounded=t=>Math.sign(t)*Math.pow(Math.abs(t),.68);
+      for(let ring=0;ring<3;ring++) {
+        for(let i=0;i<n;i++) {
+          const a=i*2*Math.PI/n;
+          const r=(ring+1)/3*(1+.06*Math.sin(3*a+phase)+.04*Math.cos(5*a-phase));
+          points.push(rx*r*rounded(Math.cos(a)),half*(1.24-.24*r*r+.11*r*Math.sin(4*a+phase)),
+                      rz*r*rounded(Math.sin(a)));
+          const j=1+ring*n+i, next=1+ring*n+(i+1)%n;
+          if(!ring) faces.push(0,next,j);
+          else faces.push(j-n,next-n,j,j,next-n,next);
+        }
+      }
+      return makeSnowSlab(faces,new T3.Float32BufferAttribute(points,3),half,true);
+    }
     function release(load) {
       lid.updateWorldMatrix(true,false);
-      lid.parent.getWorldQuaternion(direction);
-      const rows=Math.max(1,Math.ceil(count/6*Math.min(1,load/.095)));
-      for(let i=0;i<rows*6;i++) {
-        const z=depth*((i%6)+Math.random())/6;
-        const x=width*((Math.floor(i/6)+Math.random())/rows-.5);
-        const p=new T3.Vector3(x,height/2+.032,z+sheet.position.z-depth/2).applyMatrix4(lid.matrixWorld);
-        const v=new T3.Vector3(rnd(-.52,.52),rnd(-.72,.15),-rnd(.58,.97)-z*2.4).applyQuaternion(direction);
-        const size=(i%3===0?rnd(.075,.135):rnd(.016,.062))*Math.pow(load,.35);
-        pieces.push({p,v,size,age:0});
-      }
+      const yaw=lid.parent.getWorldQuaternion(new T3.Quaternion());
+      const span=Math.min(1,Math.sqrt(load/.1)), half=.039*Math.sqrt(load);
+      sections.forEach(([x,z,rx,rz,side],i)=>{
+        const mesh=snowMesh(group,lidSlab(rx*span,rz*span,half,i*2),ice);
+        mesh.name='basket-snow-slab';
+        mesh.visible=true;
+        const p=mesh.position.set(x,height/2+half,z+sheet.position.z).applyMatrix4(lid.matrixWorld);
+        const v=new T3.Vector3(side,-.32,-1.32-z*1.7).applyQuaternion(yaw);
+        const flight=(v.y+Math.sqrt(v.y*v.y+19.62*Math.max(0,p.y-floorAt(p)-half)))/9.81;
+        pieces.push({mesh,v,yaw,half,side,angle:lid.rotation.x,flight,time:0,age:0});
+      });
       lidLoad=0;
       sheet.visible=false;
     }
@@ -1034,35 +1051,38 @@
       return snowHeight(p.x,p.z);
     }
     function fall(dt) {
-      let n=0;
       for(let i=pieces.length-1;i>=0;i--) {
-        const piece=pieces[i],{p,v,size}=piece;
+        const piece=pieces[i],{mesh,v,yaw,half,side,angle,flight}=piece;
+        const p=mesh.position;
         if(!piece.age) {
+          piece.time+=dt;
           p.addScaledVector(v,dt);
           p.y-=4.905*dt*dt;
           v.y-=9.81*dt;
           const floor=floorAt(p);
-          if(p.y>floor+size*.45) {
-            pose.scale.set(size*1.25,size*.74,size);
-          } else {
-            p.y=floor;
+          const t=Math.min(1,piece.time/Math.max(.01,flight*.94));
+          mesh.quaternion.copy(yaw);
+          mesh.rotateY(side*t*.58);
+          mesh.rotateX(angle+(-Math.PI-angle)*t);
+          if(p.y<=floor+half) {
+            piece.floor=floor;
             piece.age=.001;
           }
         }
         if(piece.age) {
           piece.age+=dt;
           const settled=T3.MathUtils.smoothstep(piece.age,0,1.65);
-          if(settled>=1) {pieces.splice(i,1);continue;}
-          const r=size*(1.4+.8*settled);
-          pose.scale.set(r,size*.65*(1-settled),r*.84);
+          if(settled>=1) {
+            group.remove(mesh);
+            mesh.geometry.dispose();
+            pieces.splice(i,1);
+            continue;
+          }
+          const spread=1+.32*settled;
+          mesh.scale.set(spread,1-settled,spread);
+          p.y=piece.floor+half*(1-2*settled);
         }
-        pose.position.copy(p);
-        pose.updateMatrix();
-        grains.setMatrixAt(n++,pose.matrix);
       }
-      grains.count=n;
-      grains.visible=n>0;
-      if(n)grains.instanceMatrix.needsUpdate=true;
     }
     stepBasket=(dt,ceiling)=>{
       if(!basket.visible) {
