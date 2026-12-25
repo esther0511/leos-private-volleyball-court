@@ -1724,23 +1724,31 @@ window.worldTestMachineStrike = kind => {
     cyl(o.art, .2, .2, .03, gx, .065, gz, 0xe5e9dd, 20);
     cyl(o.art, .028, .028, .5, gx, .33, gz, 0xeef4ee, 10);
 
-    const flute = new T3.Mesh(new T3.CylinderGeometry(.115, .05, .78, 18, 1, true), glass);
-    flute.position.set(gx, .97, gz);
+    const bottom = .58, height = .78, baseRadius = .05, rimRadius = .115;
+    const flute = new T3.Mesh(new T3.CylinderGeometry(rimRadius, baseRadius, height, 18, 1, true), glass);
+    flute.position.set(gx, bottom + height / 2, gz);
     o.art.add(flute);
 
-    
-    // ===== 香檳杯：初始少量酒液 =====
-
-    o.parts.wine = cyl(
-      o.art,
-      .062, .045, .16,
-      gx, .66, gz,
-      0xf1de9a, 18
-    );
-
-    o.parts.wine.material.transparent = true;
-    o.parts.wine.material.opacity = .70;
-    o.parts.wine.material.depthWrite = false;
+    // 液面高度以杯肚為準。倒酒時沿內壁升高，杯底固定。
+    const initial = .45, poured = .60, wall = .002;
+    function wineShape(level) {
+      const h = height * level;
+      const radius = baseRadius + (rimRadius - baseRadius) * level;
+      return new T3.CylinderGeometry(radius - wall, baseRadius - wall, h, 18)
+        .translate(0, h / 2, 0);
+    }
+    const shape = wineShape(initial);
+    shape.morphAttributes.position = [wineShape(poured).attributes.position];
+    const wine = new T3.Mesh(shape, new T3.MeshLambertMaterial({
+      color: 0xf6cf71, transparent: true, opacity: .78, depthWrite: false, morphTargets: true
+    }));
+    wine.position.set(gx, bottom, gz);
+    o.art.add(wine);
+    o.parts.setFill = fill => {
+      wine.morphTargetInfluences[0] = fill;
+      o.parts.surface = bottom + height * (initial + (poured - initial) * fill);
+    };
+    o.parts.setFill(0);
 
     const bubbles = new T3.Group();
     bubbles.position.set(gx, 0, gz);
@@ -3053,8 +3061,7 @@ function resetSelectedPosition() {
     if (selected.id === 'champagne') {
       const cup = byId.get('glass').parts;
       const bottle = byId.get('champagne').parts;
-      cup.wine.scale.y = 1;
-      cup.wine.position.y = .66;
+      cup.setFill(0);
       bottle.pourTime = -1;
       setPourStream(bottle, false);
       bottle.bottle.position.set(bottle.bx, 0, bottle.bz);
@@ -5190,7 +5197,7 @@ if (
 
         if (P.bubbles.visible) {
           P.bubbleTime += dt;
-          const surface = P.wine.position.y + .08 * P.wine.scale.y;
+          const surface = P.surface;
           P.bubbles.children.forEach((bubble, i) => {
             const progress = (P.bubbleTime - i * .055) / .82;
             bubble.visible = progress >= 0 && progress < 1;
@@ -5292,6 +5299,10 @@ if (
 
           setPourStream(P, hasGlass && flow > .02);
 
+          // 倒完約十秒後回到原本酒量。酒柱與氣泡共用當下的液面高度。
+          const fill = ease((t - 3.7) / 1.3) * (1 - ease((t - 15) / 1.1));
+          cup.setFill(hasGlass ? fill : 0);
+
           if (P.stream.visible) {
 
             const angle =
@@ -5310,19 +5321,12 @@ if (
 
             );
 
-            // 酒杯開口位置
-            const glassTop =
-              new T3.Vector3(
-                cup.gx, 1.15, cup.gz
-              );
-
-            const direction =
-              glassTop.clone().sub(mouth);
+            const direction = new T3.Vector3(cup.gx, cup.surface, cup.gz).sub(mouth);
 
             const length =
               direction.length();
 
-            // 酒液位於瓶口與杯口之間
+            // 酒液位於瓶口與液面之間
             P.stream.position
               .copy(mouth)
               .addScaledVector(direction, .5);
@@ -5345,24 +5349,7 @@ if (
           }
 
 
-          // ===== 4. 酒杯液面逐漸上升 =====
-
-          // 倒酒結束後約 10 秒，
-          // 液面才逐漸恢復初始高度。
-
-          const fill =
-
-            ease((t - 3.7) / 1.3) *
-
-            (1 - ease((t - 15) / 1.1));
-
-
-          cup.wine.scale.y = 1 + (hasGlass ? .85 * fill : 0);
-
-          cup.wine.position.y = .66 + (hasGlass ? .068 * fill : 0);
-
-
-          // ===== 5. 完成並恢復初始狀態 =====
+          // ===== 4. 完成並恢復初始狀態 =====
 
           if (t >= 16.2) {
 
@@ -5375,9 +5362,6 @@ if (
             );
 
             P.bottle.rotation.z = 0;
-
-            cup.wine.scale.y = 1;
-            cup.wine.position.y = .66;
 
           }
 
