@@ -45,6 +45,13 @@
   // Cool skylight on exposed faces supplements the existing warm court lights.
   const moonFill = {value:0};
   const twilight = {value:0};
+  // Both the raised banks and the flat snow receive the same sky fill.
+  const snowFillGLSL=`
+    vec3 snowFill(float up) {
+      return vec3(.04,.12,.23)*twilight
+        +vec3(.46,.45,.32)*winterMoon*(.35+.65*max(up,0.));
+    }
+  `;
   function snowMaterial(color, vertexColors=false) {
     const mat=new T3.MeshLambertMaterial({color,vertexColors});
     mat.onBeforeCompile=shader=>{
@@ -52,13 +59,14 @@
       shader.uniforms.twilight=twilight;
       shader.vertexShader='varying float winterSkyFacing;\n'+shader.vertexShader.replace('#include <defaultnormal_vertex>',
         '#include <defaultnormal_vertex>\n winterSkyFacing=inverseTransformDirection(normalize(transformedNormal),viewMatrix).y;');
-      shader.fragmentShader='uniform float winterMoon,twilight; varying float winterSkyFacing;\n'+shader.fragmentShader.replace('#include <tonemapping_fragment>',
-        'gl_FragColor.rgb += diffuseColor.rgb*vec3(.04,.12,.23)*twilight; gl_FragColor.rgb += diffuseColor.rgb*vec3(.46,.45,.32)*winterMoon*(.35+.65*max(winterSkyFacing,0.));\n#include <tonemapping_fragment>');
+      shader.fragmentShader='uniform float winterMoon,twilight; varying float winterSkyFacing;\n'+snowFillGLSL+shader.fragmentShader.replace('#include <tonemapping_fragment>',
+        'gl_FragColor.rgb += diffuseColor.rgb*snowFill(winterSkyFacing);\n#include <tonemapping_fragment>');
     };
     return mat;
   }
   const ice=snowMaterial(0xf1f2fc);
   const bankIce=snowMaterial(0xe8eafa,true);
+  const driftIce=snowMaterial(bankIce.color);
   const peakIce=bankIce.clone();
   peakIce.onBeforeCompile=bankIce.onBeforeCompile;
   peakIce.polygonOffset=true;
@@ -396,25 +404,25 @@
     if(!tile.mesh) {
       const geo=new T3.PlaneGeometry(span,span,cells,cells);
       geo.rotateX(-Math.PI/2);
-      geo.setAttribute('color',new T3.BufferAttribute(new Float32Array(geo.attributes.position.count*3),3));
-      tile.mesh=snowMesh(group,geo,bankIce);
+      tile.mesh=snowMesh(group,geo,driftIce);
       tile.mesh.position.set(tile.x+span/2,0,tile.z+span/2);
     }
     const geo=tile.mesh.geometry;
     geo.index.array.set(indices.subarray(0,count));
     geo.index.needsUpdate=true;
     geo.setDrawRange(0,count);
-    const {position,normal,color}=geo.attributes;
+    const {position,normal}=geo.attributes;
     for(let j=0;j<=cells;j++) for(let i=0;i<=cells;i++) {
       const k=(j+pad)*stride+i+pad, v=j*(cells+1)+i;
       const h=values[k],dx=values[k-1]-values[k+1],dz=values[k-stride]-values[k+stride];
-      const len=Math.sqrt(dx*dx+dz*dz+4*gridStep*gridStep);
+      // Match the flat snow normal at contact without moving the surface
+      // used by footprints, falling clumps and ball bounces.
+      const taper=T3.MathUtils.smoothstep(h,.018,.16);
+      const len=Math.sqrt((dx*dx+dz*dz)*taper*taper+4*gridStep*gridStep);
       position.setY(v,h-.018);
-      normal.setXYZ(v,dx/len,2*gridStep/len,dz/len);
-      const shade=.98+.02*T3.MathUtils.smoothstep(h,.015,.17);
-      color.setXYZ(v,shade,shade,Math.min(1,shade+.025));
+      normal.setXYZ(v,dx*taper/len,2*gridStep/len,dz*taper/len);
     }
-    position.needsUpdate=normal.needsUpdate=color.needsUpdate=true;
+    position.needsUpdate=normal.needsUpdate=true;
     tile.mesh.geometry.computeBoundingSphere();
     tile.mesh.visible=true;
     tile.surface ||= new Float32Array(stride*stride);
@@ -729,15 +737,16 @@
     lightBank(shader);
     shadeSnowBanks(shader);
   };
-  bankIce.customProgramCacheKey=()=> 'winter-banks-v2';
+  driftIce.onBeforeCompile=bankIce.onBeforeCompile;
+  driftIce.customProgramCacheKey=bankIce.customProgramCacheKey=()=> 'winter-banks-v3';
   function blanket(material) {
     const sand=material.isMeshBasicMaterial;
     material.onBeforeCompile=shader=>{
-      Object.assign(shader.uniforms,{winterCover:version,winterMoon:moonFill,twilight,winterShade:{value:winterShade},daylightTint:{value:daylightTint},skyTint:{value:skyTint},lightDirection:{value:lightDirection},
+      Object.assign(shader.uniforms,{winterCover:version,winterMoon:moonFill,twilight,bankTint:{value:bankIce.color},winterShade:{value:winterShade},daylightTint:{value:daylightTint},skyTint:{value:skyTint},lightDirection:{value:lightDirection},
         sand:{value:sand?1:0},snowmanSpot:{value:snowmanSpot},snowField:{value:snowField},islandSize:{value:radius*2},shoreline});
       shader.vertexShader='varying vec3 snowNormal; varying vec2 snowXZ;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n snowXZ=(modelMatrix*vec4(position,1.)).xz; snowNormal=inverseTransformDirection(normalMatrix*normal,viewMatrix);');
-      shader.fragmentShader='varying vec2 snowXZ; uniform float winterCover,winterMoon,twilight,shoreline,islandSize,sand; uniform sampler2D snowField,winterShade; uniform vec3 daylightTint,skyTint,lightDirection; varying vec3 snowNormal; uniform vec2 snowmanSpot;\n'+
+      shader.fragmentShader='varying vec2 snowXZ; uniform float winterCover,winterMoon,twilight,shoreline,islandSize,sand; uniform sampler2D snowField,winterShade; uniform vec3 bankTint,daylightTint,skyTint,lightDirection; varying vec3 snowNormal; uniform vec2 snowmanSpot;\n'+snowFillGLSL+
         shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
           vec3 field=texture2D(snowField,snowXZ/islandSize+.5).rgb;
           float dry=mix(1.,field.b,shoreline);
@@ -745,18 +754,17 @@
           float depth=winterCover-field.r+fine*.009;
           float cover=smoothstep(-.025,.035,depth)*smoothstep(0.,.055,winterCover)*dry;
           vec3 base=mix(diffuseColor.rgb,vec3(.40,.50,.54),smoothstep(0.,.85,winterCover)*(1.-.72*sand));
-          float lightness=clamp(.87*field.g+.22*depth+fine*.015,0.,1.);
-          vec3 frost=mix(vec3(.75,.803,.898),vec3(.979,.949,.935),lightness);
+          // Noise drives where snow settles, not the colour of settled powder.
           float canopyShade=texture2D(winterShade,snowXZ/240.+.5).a;
-          frost*=1.-vec3(.20,.15,.065)*canopyShade;
+          vec3 frost=bankTint*(1.-vec3(.20,.15,.065)*canopyShade);
           vec3 up=sand>.5 ? vec3(0.,1.,0.) : normalize(snowNormal);
-          frost*=skyTint+daylightTint*max(0.,dot(up,lightDirection));
+          frost*=skyTint+daylightTint*max(0.,dot(up,lightDirection))+snowFill(up.y);
           float shadow=1.-.25*(1.-smoothstep(.50,1.39,length(snowXZ-snowmanSpot)))*smoothstep(.04,.15,winterCover);
           diffuseColor.rgb=base;`)
         .replace('#include <tonemapping_fragment>',
-          'gl_FragColor.rgb=mix(gl_FragColor.rgb,frost*shadow,cover)+(vec3(.275,.285,.255)*winterMoon+vec3(.04,.12,.23)*twilight)*cover;\n#include <tonemapping_fragment>');
+          'gl_FragColor.rgb=mix(gl_FragColor.rgb,frost*shadow,cover);\n#include <tonemapping_fragment>');
     };
-    material.customProgramCacheKey=()=> 'island-blanket-v1';
+    material.customProgramCacheKey=()=> 'island-blanket-v2';
     material.needsUpdate=true;
   }
   blanket(ground.material);
@@ -796,15 +804,9 @@
   relief.setIndex(reliefFaces);
   reliefFaces.length=0;
   relief.setAttribute('position',new T3.BufferAttribute(reliefPoints,3));
-  // Blend neighbouring normals without losing the planes of each drift.
+  // Rounded drifts use shared vertices, like the snow beneath the trees.
   relief.computeVertexNormals();
-  const facets=relief.toNonIndexed();
-  const smooth=facets.attributes.normal.array.slice();
-  facets.computeVertexNormals();
-  const normals=facets.attributes.normal.array;
-  for(let i=0;i<normals.length;i++)normals[i]=.63*normals[i]+.37*smooth[i];
-  facets.normalizeNormals();
-  const ridges=snowMesh(group,facets,ground.material);
+  const ridges=snowMesh(group,relief,ground.material);
   ridges.name='island-drifts';
   snowForms.push(amount=>{
     ridges.visible=amount>.03;
