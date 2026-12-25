@@ -259,7 +259,7 @@
       saveJsonFile(JSON.parse(vbStore.getItem(backupKey)),'排球場切換前備份.json');
     },false,previous);
     if(!choice) {
-      line('已開啟自動存檔。換手機或電腦，用同一個信箱登入就能接著玩。');
+      line('已開啟自動存檔。要換裝置的話，用同一個信箱登入就可以繼續玩。');
       line(summary(snapshot()),'compare');
       return;
     }
