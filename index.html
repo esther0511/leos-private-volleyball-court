@@ -543,11 +543,13 @@ const vbStore = {
   setItem(key, value) {
     const name = (VB_IS_DEV ? 'vb-dev-' : '') + key;
     window['localStorage'].setItem(name, value);
+    if(window.VBCloud && VB_SAVE_KEYS.includes(key)) dispatchEvent(new Event('vb-progress'));
   },
 
   removeItem(key) {
     const name = (VB_IS_DEV ? 'vb-dev-' : '') + key;
     window['localStorage'].removeItem(name);
+    if(window.VBCloud && VB_SAVE_KEYS.includes(key)) dispatchEvent(new Event('vb-progress'));
   }
 
 };
@@ -3956,7 +3958,7 @@ function openPad(){board.updateMatrixWorld(true);pad.hidden=false;pad.classList.
 function closePad(){flip();pad.classList.remove('on');setTimeout(()=>{pad.hidden=true;board.visible=true},520)}
 $('#x').onclick=closePad;$('#back').onclick=closePad;
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!pad.hidden)closePad()});
-const HINT='只存在你這台裝置的瀏覽器裡';
+let HINT='只存在你這台裝置的瀏覽器裡';
 $('#send').onclick=()=>{const t=tx.value.trim();if(!t)return;
   notes.unshift({t,e:selE,d:Date.now()});save();tx.value='';selE=-1;drawEm();paint();sfxSend();
   bv.set(rnd(-1,1),12,rnd(-1,1));};
@@ -4131,6 +4133,7 @@ for (const key of keys) {
       '船艙收藏資料格式不正確'
     );
   }
+    } else if (key === 'vb-roam-ui-v1') {
       if (!isRecord(parsed) ||
           (parsed.sticks !== undefined && typeof parsed.sticks !== 'boolean')) {
         throw new Error('操作設定資料不正確');
@@ -5796,7 +5799,8 @@ setTimeout(()=>$('#tip').style.opacity=0,14000);
 <script src="./world-items.js?v=cart-1"></script>
 <script src="./boat-cabin.js?v=cart-1"></script>
 <script src="./drift-bottles.js?v=jay-1205"></script>
-<script src="./seabird.js?v=reply-name"></script>
+<script src="./cloud-save.js?v=reply-1"></script>
+<script src="./seabird.js?v=cloud-1"></script>
 <script src="./roam-controls.js?v=cat-closeup-1"></script>
 <script src="./island-season.js?v=joined-snow-2"></script>
 <script src="./weather-system.js?v=shared-sky-1"></script>

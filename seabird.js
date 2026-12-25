@@ -28,7 +28,7 @@
   async function authenticate(parent,admin,ready,report) {
     const api=await client(admin);
     if ((await api.auth.getSession()).data.session) return ready(api);
-    parent.replaceChildren(element('p',admin?'以創作者信箱登入':'使用信箱驗證身分，才能在其他裝置取回你的回信。'));
+    parent.replaceChildren(element('p',admin?'以創作者信箱登入':'驗證信箱後，除了能收到回信，也可以保存你在這座島上的回憶。'));
     const input=element('input'); input.type='email';input.placeholder='電子信箱';input.autocomplete='email'; parent.append(input);
     button(parent,'寄送驗證碼',async()=>{
       const email=input.value.trim();
@@ -289,12 +289,13 @@
         },report);
       },report);
     }else button(content,'交付紙條',choosePaper,report);
+    if (!mock && window.VBCloud) button(content,'雲端存檔',()=>window.VBCloud.open(),report);
   }
   root.userData.act=promptBird;
   const hit=new T3.Mesh(new T3.SphereGeometry(.58,10,8),new T3.MeshBasicMaterial({visible:false}));
   hit.position.y=.3;hit.userData.act=promptBird;root.add(hit);
   async function choosePaper(){
-    if(!mock&&!api)return authenticate(content,false,async c=>{api=c;await sync();if(!synced)throw Error('無法連線，請稍後重試。');if(!active())return choosePaper();panel.hidden=true;},report);
+    if(!mock&&!api)return authenticate(content,false,async c=>{api=c;await sync();window.VBCloud?.offer();if(!synced)throw Error('無法連線，請稍後重試。');if(!active())return choosePaper();panel.hidden=true;},report);
     await sync();
     if(active()){panel.hidden=true;return;}
     content.replaceChildren(element('p','找一張紙，寫上你的願望或想法，交給Mr. Reply，或許他能帶回令你滿意的回覆'));
@@ -423,6 +424,7 @@
       }
     }
   }
+  if(!mock)window.VBCloud?.init(client,authenticate,c=>{api=c;sessionChecked=true;void sync();});
   if(mock && local.summoned)forced=true;
   window.courtCounts?.watch('gull', () => window.VBGull.hitTarget());
   window.VBGull={step,hitTarget:()=>root.visible && ['idle','empty','reply'].includes(state)?hit:null,status:()=>statusNames[state]||state,
